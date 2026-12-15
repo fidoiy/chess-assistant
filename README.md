@@ -1,30 +1,54 @@
-# Шахматный помощник
+# Chess Assistant
 
-Личный шахматный помощник: расставляете позицию и получаете три лучших хода от Stockfish 18. Движок работает прямо в браузере, без интернета, аккаунтов и платных API.
+Set up any position or play a game, and Stockfish 18 shows the three best moves. The engine runs in your browser: no account, no paid API, and no internet connection needed once you have the files.
 
-## Запуск
+## Features
 
-Нужен [Node.js](https://nodejs.org) версии 18 или новее. Устанавливать пакеты не нужно.
+- **Three best moves** for the side to move, with evaluations. Each move is drawn on the board along the path the piece takes.
+- **Move ratings** from Brilliant to Blunder, including Book, Forced, Miss and Missed win.
+- **Position editor**: place pieces by tapping or dragging, or paste a FEN.
+- **Game history** with back, forward and restart. Your game is saved in the browser.
+- Light and dark themes, and a layout for phones.
 
-- `start.bat` запускает сайт и открывает его в браузере.
-- `start-phone.bat` делает то же самое и показывает адрес для телефона в той же сети Wi-Fi. Windows может спросить разрешение для сети.
-- На macOS и Linux: `node server.mjs --open`.
+## Getting started
 
-Папку `public` можно выложить на любой статический хостинг: сборка не нужна.
+You need [Node.js](https://nodejs.org) 18 or newer. There is nothing to install or build.
 
-## Клавиши
+```
+git clone https://github.com/fidoiy/chess-assistant.git
+cd chess-assistant
+node server.mjs --open
+```
 
-`1` `2` `3` делают предложенный ход, `←` `→` листают партию, `Home` возвращает в начало. По доске можно ходить с клавиатуры: Tab, стрелки, Enter.
+On Windows you can double-click a file instead:
 
-## Проверка
+- `start.bat` starts the site and opens it in your browser.
+- `start-phone.bat` also prints an address you can open from a phone on the same Wi-Fi network. Windows may ask you to allow network access.
 
-`npm test` проверяет правила, редактор и настоящий Stockfish.
+The `public` folder is a static site, so you can also upload it to any static host.
 
-## Лицензии
+## Keyboard shortcuts
 
-- Stockfish.js 18.0.5: GPLv3 (`public/vendor/STOCKFISH-LICENSE.txt`), исходники: https://github.com/nmrugg/stockfish.js
-- chess.js 1.4.0: BSD-2-Clause
-- Шрифт Inter Tight: OFL
-- Фигуры нарисованы для этого сайта
+| Key | Action |
+|---|---|
+| `1` `2` `3` | Play the suggested move |
+| `←` `→` | Step through the game |
+| `Home` | Go to the start |
+| `Tab`, arrow keys, `Enter` | Move around the board and play |
 
-Для личного использования ограничений нет. Если будете распространять сайт, соблюдайте условия GPL.
+## Tests
+
+`npm test` checks the rules, position validation, move ratings and the real Stockfish engine.
+
+## Fair play
+
+This is a tool for analysis and training. Using an engine during a live game against another person breaks the rules of chess sites, unless your opponent has agreed to it.
+
+## Licenses
+
+- [Stockfish.js](https://github.com/nmrugg/stockfish.js) 18.0.5: GPLv3, see `public/vendor/STOCKFISH-LICENSE.txt`
+- [chess.js](https://github.com/jhlywa/chess.js) 1.4.0: BSD-2-Clause, see `public/vendor/CHESSJS-LICENSE.txt`
+- Inter Tight font: SIL Open Font License, see `public/fonts/OFL.txt`
+- The chess pieces and rating icons were drawn for this project.
+
+If you redistribute the site, follow the terms of the GPL.
