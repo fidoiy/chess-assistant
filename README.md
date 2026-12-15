@@ -2,6 +2,8 @@
 
 Set up any position or play a game, and Stockfish 18 shows the three best moves. The engine runs in your browser: no account, no paid API, and no internet connection needed once you have the files.
 
+**Try it online:** https://fidoiy.github.io/chess-assistant/
+
 ## Features
 
 - **Three best moves** for the side to move, with evaluations. Each move is drawn on the board along the path the piece takes.

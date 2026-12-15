@@ -341,7 +341,7 @@ function showFailure() {
   $('tagText').textContent = 'Engine not responding';
   $('hints').textContent = '';
   $('note').hidden = false;
-  $('note').textContent = 'Analysis did not start. Open the site with start.bat, not as a file from disk, and try again.';
+  $('note').textContent = 'Analysis did not start. Check your connection and try again. If you run the site on your computer, open it with start.bat, not as a file.';
   const b = document.createElement('button');
   b.className = 'pill';
   b.textContent = 'Try again';
