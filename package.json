@@ -1,0 +1,12 @@
+{
+  "name": "three-moves",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A personal chess assistant: the three best moves for any position",
+  "scripts": {
+    "start": "node server.mjs",
+    "lan": "node server.mjs --lan",
+    "test": "node --test"
+  }
+}

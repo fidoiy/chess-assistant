@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chess: best next moves</title>
+<meta name="description" content="A personal chess assistant: the three best moves for any position.">
+<meta name="theme-color" content="#f1f1ef">
+<link rel="icon" href="pieces/bN.svg">
+<link rel="preload" href="fonts/inter-tight-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script>
+  try { document.documentElement.dataset.theme = localStorage.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } catch { document.documentElement.dataset.theme = 'light'; }
+</script>
+</head>
+<body>
+<main class="stage">
+  <section class="boardwrap" aria-label="Chessboard">
+    <div class="eval" id="eval" role="img" aria-label="Position evaluation"><i></i></div>
+    <div class="board" id="board"></div>
+    <div class="hints" id="hints" role="group" aria-label="Best moves"></div>
+  </section>
+
+  <section class="panel" id="play">
+    <p class="tag"><b class="alert" id="alert" role="status" hidden>Check</b><span class="dot"></span><span id="tagText">Loading engine</span></p>
+    <h1 id="title" aria-live="polite">White moves</h1>
+    <p class="note" id="note" role="status" hidden></p>
+
+    <div class="bar bar--nav">
+      <button id="start" title="Home key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6v12M17 6l-6 6 6 6"/></svg><span>Start</span></button>
+      <button id="undo" title="Left arrow key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg><span>Back</span></button>
+      <button id="redo" title="Right arrow key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg><span>Forward</span></button>
+      <button id="restart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.5 12a6.5 6.5 0 1 1-2-4.7M17 4v3.800h-3.800"/></svg><span id="restartText">Restart</span></button>
+    </div>
+
+    <ol class="moves" id="moves" aria-label="Game moves"></ol>
+
+    <div class="list">
+      <div class="line" id="side" role="radiogroup" aria-labelledby="sideName">
+        <span id="sideName">I play</span>
+        <div class="pick">
+          <label><input type="radio" name="side" value="w"><span>White</span></label>
+          <label><input type="radio" name="side" value="b"><span>Black</span></label>
+        </div>
+      </div>
+      <div class="line" id="time" role="radiogroup" aria-labelledby="timeName">
+        <span id="timeName">Thinking time</span>
+        <div class="pick">
+          <label><input type="radio" name="time" value="1000"><span>1 s</span></label>
+          <label><input type="radio" name="time" value="3000"><span>3 s</span></label>
+          <label><input type="radio" name="time" value="8000"><span>8 s</span></label>
+        </div>
+      </div>
+    </div>
+    <div class="bar bar--setup"><button id="edit">Set up position</button></div>
+  </section>
+
+  <section class="panel" id="editor" hidden>
+    <h1>Set up position</h1>
+    <div class="palette" id="palette"></div>
+    <div class="bar">
+      <button id="erase" aria-pressed="false">Erase</button>
+      <button id="setStart">Start position</button>
+      <button id="setKings">Clear board</button>
+    </div>
+    <p class="help" id="help" aria-live="polite"></p>
+    <div class="list">
+      <div class="line" id="turn" role="radiogroup" aria-labelledby="turnName">
+        <span id="turnName">Who moves next?</span>
+        <div class="pick">
+          <label><input type="radio" name="turn" value="w"><span>White</span></label>
+          <label><input type="radio" name="turn" value="b"><span>Black</span></label>
+        </div>
+      </div>
+    </div>
+    <details class="more">
+    <summary>More options</summary>
+    <fieldset class="checks" id="castling">
+      <legend>Castling still allowed</legend>
+      <div>
+        <label><input type="checkbox" value="K"><span>White O-O</span></label>
+        <label><input type="checkbox" value="Q"><span>White O-O-O</span></label>
+        <label><input type="checkbox" value="k"><span>Black O-O</span></label>
+        <label><input type="checkbox" value="q"><span>Black O-O-O</span></label>
+      </div>
+    </fieldset>
+    <div class="fen">
+      <label for="fen">Paste a position (FEN)</label>
+      <input id="fen" spellcheck="false" autocomplete="off" autocapitalize="off">
+      <button class="pill" id="copy">Copy</button>
+    </div>
+    </details>
+    <p class="error" id="error" role="alert"></p>
+    <div class="row row--go">
+      <button class="pill pill--main" id="done">Show best moves <span aria-hidden="true">→</span></button>
+      <button class="pill" id="cancel">Cancel</button>
+    </div>
+  </section>
+</main>
+<footer class="credit">
+  <span>powered by <a href="https://t.me/oktamjonv" target="_blank" rel="noopener">asrorshef</a></span>
+  <button class="round" id="theme" aria-label="Switch between light and dark theme" title="Light or dark theme">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
+  </button>
+</footer>
+<noscript>The board and the engine need JavaScript.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

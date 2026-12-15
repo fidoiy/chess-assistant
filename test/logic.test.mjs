@@ -1,0 +1,168 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { buildFen, checkFen, parseBoard, START_FEN } from '../public/js/position.js';
+import { Game, lineToSan } from '../public/js/game.js';
+import { formatScore, LineCollector, parseInfo, whiteScore } from '../public/js/uci.js';
+
+test('расстановка и FEN взаимно обратимы', () => {
+  const pieces = parseBoard(START_FEN.split(' ')[0]);
+  assert.equal(Object.keys(pieces).length, 32);
+  assert.equal(buildFen({ pieces, turn: 'w', castling: 'KQkq' }), START_FEN);
+});
+
+test('невозможные позиции отклоняются с объяснением', () => {
+  const err = (fen) => checkFen(fen).error;
+  assert.match(err('8/8/8/8/8/8/8/4K3 w - - 0 1'), /Add a black king/);
+  assert.match(err('4k3/8/8/8/8/8/8/3KK3 w - - 0 1'), /more than one white king/);
+  assert.match(err('P3k3/8/8/8/8/8/8/4K3 w - - 0 1'), /Pawns/);
+  assert.match(err('4k3/8/8/8/8/8/4R3/4K3 w - - 0 1'), /Black is in check/);
+  assert.match(err('4k3/8/8/3Kk3/8/8/8/8 w - - 0 1'), /black king/);
+  assert.match(err('8/8/8/3Kk3/8/8/8/8 w - - 0 1'), /in check|black king/);
+  assert.match(err('ерунда'), /FEN/);
+  assert.match(err('9/8/8/8/8/8/8/8 w'), /FEN/);
+});
+
+test('короткий FEN дополняется, лишняя рокировка убирается', () => {
+  assert.equal(checkFen('4k3/8/8/8/8/8/8/4K2R b KQkq').fen, '4k3/8/8/8/8/8/8/4K2R b K - 0 1');
+});
+
+test('ходы, отмена, возврат и новая ветка', () => {
+  const g = new Game();
+  assert.ok(g.play('e2e4') && g.play('e7e5') && g.play('g1f3'));
+  assert.equal(g.play('a1a5'), false);
+  assert.deepEqual(g.moves.map((m) => m.san), ['e4', 'e5', 'Nf3']);
+  g.goTo(1);
+  assert.equal(g.turn, 'b');
+  assert.ok(g.play('e7e5'));
+  assert.ok(g.canRedo, 'тот же ход не стирает продолжение');
+  g.goTo(1);
+  g.play('c7c5');
+  assert.deepEqual(g.uciMoves, ['e2e4', 'c7c5']);
+  assert.equal(g.canRedo, false);
+  const copy = g.serialize();
+  assert.equal(new Game(copy.start, copy.moves, copy.cursor).fen, g.fen);
+});
+
+test('мат, пат, превращение, рокировка, взятие на проходе', () => {
+  assert.equal(new Game(START_FEN, ['f2f3', 'e7e5', 'g2g4', 'd8h4']).status().title, 'Checkmate');
+  assert.equal(new Game('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1').status().title, 'Stalemate');
+  const p = new Game('7k/P7/8/8/8/8/8/K7 w - - 0 1');
+  assert.ok(p.play('a7a8n'));
+  assert.equal(p.moves[0].san, 'a8=N');
+  const c = new Game('4k3/8/8/8/8/8/8/4K2R w K - 0 1');
+  c.play('e1g1');
+  assert.equal(c.moves[0].san, 'O-O');
+  const ep = new Game(START_FEN, ['e2e4', 'a7a6', 'e4e5', 'd7d5', 'e5d6']);
+  assert.equal(ep.moves[4].san, 'exd6');
+});
+
+test('оценка всегда с точки зрения белых', () => {
+  const i = parseInfo('info depth 12 seldepth 18 multipv 1 score cp 35 nodes 1 nps 1 time 1 pv e7e5 g1f3');
+  assert.equal(formatScore(whiteScore(i, 'b')), '−0.35');
+  assert.equal(formatScore(whiteScore(i, 'w')), '+0.35');
+  assert.equal(formatScore({ type: 'mate', value: 3 }), '+M3');
+  assert.equal(parseInfo('info depth 12 multipv 1 score cp 35 upperbound nodes 1 pv e7e5'), null);
+});
+
+test('незаконченная итерация не смешивается с полной', () => {
+  const c = new LineCollector(3);
+  const add = (depth, rank, mv) => c.add({ depth, rank, pv: [mv] });
+  add(10, 1, 'a'); add(10, 2, 'b'); add(10, 3, 'c'); add(11, 1, 'b');
+  assert.deepEqual(c.best.map((l) => l.pv[0]), ['a', 'b', 'c']);
+});
+
+// Настоящий Stockfish, тот же файл, что и в браузере.
+function ask(fen, count) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(process.execPath, [new URL('../public/vendor/stockfish-18-lite-single.js', import.meta.url).pathname.replace(/^\/(\w:)/, '$1').replaceAll('%20', ' ')]);
+    const col = new LineCollector(count);
+    let buf = '';
+    const t = setTimeout(() => { p.kill(); reject(new Error('timeout')); }, 30000);
+    p.stdout.on('data', (d) => {
+      buf += d;
+      const lines = buf.split(/\r?\n/);
+      buf = lines.pop();
+      for (const l of lines) {
+        if (l === 'uciok') p.stdin.write(`setoption name MultiPV value ${count}\nposition fen ${fen}\ngo movetime 700\n`);
+        const i = parseInfo(l);
+        if (i) col.add(i);
+        if (l.startsWith('bestmove')) { clearTimeout(t); p.kill(); resolve(col.best); }
+      }
+    });
+    p.stdin.write('uci\n');
+  });
+}
+
+const positions = {
+  'начало': START_FEN,
+  'миттельшпиль': 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 0 1',
+  'эндшпиль, ход чёрных': '8/5k2/3p4/1p1Pp2p/pP2Pp1P/P4P1K/8/8 b - - 0 1',
+  'много ферзей': '7k/8/8/8/QQQ5/8/8/4K3 w - - 0 1',
+};
+for (const [name, fen] of Object.entries(positions)) {
+  test(`Stockfish даёт три разных легальных хода: ${name}`, async () => {
+    const ok = checkFen(fen).fen;
+    assert.ok(ok);
+    const lines = await ask(ok, 3);
+    assert.equal(lines.length, 3);
+    assert.equal(new Set(lines.map((l) => l.pv[0])).size, 3);
+    for (const l of lines) assert.equal(lineToSan(ok, l.pv, 1).length, 1);
+  });
+}
+test('Stockfish находит мат в один ход', async () => {
+  const fen = positions['миттельшпиль'];
+  const [best] = await ask(fen, 3);
+  assert.equal(lineToSan(fen, best.pv, 1)[0].san, 'Qxf7#');
+});
+
+test('качество хода: от лучшего до грубой ошибки', async () => {
+  const { isSacrifice, rateMove } = await import('../public/js/rating.js');
+  const before = { share: 0.55, lines: [{ uci: 'e2e4', share: 0.55 }, { uci: 'd2d4', share: 0.54 }, { uci: 'g1f3', share: 0.51 }] };
+  const rate = (uci, after) => rateMove({ fen: START_FEN, uci, color: 'w', before, after });
+  assert.equal(rate('e2e4'), 'best');
+  assert.equal(rate('d2d4'), 'excellent');
+  assert.equal(rate('g1f3'), 'good');
+  assert.equal(rate('h2h4', 0.47), 'inaccuracy');
+  assert.equal(rate('g2g4', 0.4), 'mistake');
+  assert.equal(rate('f2f3', 0.2), 'blunder');
+  assert.equal(rate('a2a3'), null, 'без анализа позиции после хода оценки нет');
+
+  // У чёрных шансы считаются наоборот; единственный хороший ход — «!».
+  const black = { share: 0.3, lines: [{ uci: 'e7e5', share: 0.3 }, { uci: 'c7c5', share: 0.6 }] };
+  const fen = new Game(START_FEN, ['e2e4']).fen;
+  assert.equal(rateMove({ fen, uci: 'e7e5', color: 'b', before: black }), 'great');
+  assert.equal(rateMove({ fen, uci: 'c7c5', color: 'b', before: black }), 'blunder');
+
+  // Жертва слона на h7 и обычный размен
+  const greek = 'rnbq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2NB1N2/PPP2PPP/R1BQK2R w KQ - 0 1';
+  assert.equal(isSacrifice(greek, 'd3h7'), true);
+  assert.equal(isSacrifice(START_FEN, 'g1f3'), false);
+});
+
+test('шах: король и все нападающие фигуры', () => {
+  assert.equal(new Game().check, null);
+  assert.deepEqual(new Game('4k3/8/8/8/8/8/8/4RK2 b - - 0 1').check, { king: 'e8', attackers: ['e1'] });
+  const double = new Game('4k3/8/3N4/8/8/8/8/4RK2 b - - 0 1').check;
+  assert.deepEqual([...double.attackers].sort(), ['d6', 'e1']);
+});
+
+test('книга дебютов и единственный ход оцениваются без движка', async () => {
+  const { quickRating } = await import('../public/js/rating.js');
+  assert.equal(quickRating(START_FEN, 'e2e4'), 'book');
+  assert.equal(quickRating(START_FEN, 'a2a4'), null);
+  assert.equal(quickRating(new Game(START_FEN, ['e2e4', 'c7c5']).fen, 'g1f3'), 'book');
+  assert.equal(quickRating('k7/8/8/8/8/8/6q1/7K w - - 0 1', 'h1g2'), 'forced');
+});
+
+test('упущенная победа и упущенный шанс отличаются от зевка', async () => {
+  const { rateMove } = await import('../public/js/rating.js');
+  const rate = (best, after, prior) => rateMove({
+    fen: START_FEN, uci: 'h2h4', color: 'w', after, prior, before: { share: best, lines: [{ uci: 'e2e4', share: best }] },
+  });
+  assert.equal(rate(0.95, 0.55), 'missedWin');
+  assert.equal(rate(0.95, 0.1), 'blunder');
+  assert.equal(rate(0.7, 0.5, 0.5), 'miss', 'соперник ошибся, а мы не воспользовались');
+  assert.equal(rate(0.7, 0.55, 0.69), 'mistake');
+  assert.equal(rate(0.7, 0.5, 'unknown'), null);
+});

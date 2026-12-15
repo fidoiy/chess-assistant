@@ -1,0 +1,90 @@
+// Оценка качества хода: насколько он ухудшил шансы на победу по сравнению с лучшим.
+import { Chess } from './chess.js';
+import { inBook } from './book.js';
+import { splitUci } from './game.js';
+
+const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
+
+// Значки: собственный рисунок, белым по цветному кругу, поле 24×24.
+const fill = (d) => `<path d="${d}" fill="#fff" stroke="#fff" stroke-width=".8" stroke-linejoin="round"/>`;
+const draw = (d, w = 3) => `<path d="${d}" fill="none" stroke="#fff" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const dot = (x) => fill(`M${x - 1.2} 16.4h2.4v2.2h-2.4z`);
+const bang = (x) => fill(`M${x - 1.5} 5.4h3l-.5 8h-2z`) + dot(x);
+const ask = (x) => draw(`M${x - 2.5} 8.3a2.6 2.6 0 1 1 4.1 2.2c-1.1.8-1.6 1.3-1.6 2.6`, 2.5) + dot(x);
+const star = `M${Array.from({ length: 10 }, (_, i) => {
+  const [r, a] = [i % 2 ? 3.3 : 7.4, (i * Math.PI) / 5];
+  return `${(12 + r * Math.sin(a)).toFixed(2)} ${(12.4 - r * Math.cos(a)).toFixed(2)}`;
+}).join('L')}Z`;
+
+export const RATINGS = {
+  brilliant: { icon: bang(8.7) + bang(15.3), label: 'Brilliant', color: '#1fb5a0' },
+  great: { icon: bang(12), label: 'Great', color: '#6b93bf' },
+  best: { icon: fill(star), label: 'Best', color: '#7cb049' },
+  excellent: { icon: fill('M5.4 11h2.4v7H5.4z') + fill('M9.6 11.2l2.8-5.6c1.3-.5 2.4.5 2.2 1.9l-.5 2.8h3.7c1 0 1.6.8 1.4 1.7l-1.2 4.8c-.2.7-.8 1.2-1.5 1.2H9.6z'), label: 'Excellent', color: '#7cb049' },
+  good: { icon: draw('M6.8 12.6l3.6 3.6 7-7.6'), label: 'Good', color: '#74905f' },
+  book: { icon: fill('M11.2 8.2C9.6 7 7.4 6.6 5.2 6.7v9.8c2.2-.1 4.4.3 6 1.5z') + fill('M12.8 8.2c1.6-1.2 3.8-1.6 6-1.5v9.8c-2.2-.1-4.4.3-6 1.5z'), label: 'Book', color: '#cf9d76' },
+  forced: { icon: fill('M5.6 10.3h6.2V6.8l6.6 5.2-6.6 5.2v-3.5H5.6z'), label: 'Forced', color: '#92aa87' },
+  inaccuracy: { icon: ask(8.6) + bang(16), label: 'Inaccuracy', color: '#f0bd2c' },
+  miss: { icon: draw('M7.6 7.6l8.8 8.8M16.4 7.6l-8.8 8.8', 3.4), label: 'Miss', color: '#f8705f' },
+  missedWin: { icon: draw('M7 12h10', 3.4), label: 'Missed win', color: '#d4a51a' },
+  mistake: { icon: ask(12), label: 'Mistake', color: '#f7994d' },
+  blunder: { icon: ask(8) + ask(16.4), label: 'Blunder', color: '#f03e2c' },
+};
+
+export const ratingIcon = (r) => `<svg viewBox="0 0 24 24" aria-hidden="true">${r.icon}</svg>`;
+
+/** Оценки, которым движок не нужен: единственный ход и ход из книги дебютов. */
+export function quickRating(fen, uci) {
+  const c = new Chess(fen);
+  if (c.moves().length === 1) return 'forced';
+  c.move(splitUci(uci));
+  return inBook(c.fen()) ? 'book' : null;
+}
+
+/** Ход отдаёт фигуру: соперник может взять её с выгодой хотя бы в две пешки. */
+export function isSacrifice(fen, uci) {
+  const c = new Chess(fen);
+  const m = c.move(splitUci(uci));
+  if (m.promotion || m.piece === 'p' || m.piece === 'k') return false;
+  const gain = VALUE[m.captured] || 0;
+  return c.moves({ verbose: true }).filter((r) => r.to === m.to).some((r) => {
+    c.move(r);
+    const recapture = c.moves({ verbose: true }).some((x) => x.to === m.to);
+    c.undo();
+    return VALUE[m.piece] - gain - (recapture ? VALUE[r.piece] : 0) >= 2;
+  });
+}
+
+/**
+ * before: { share, lines: [{ uci, share }] } — анализ до хода (share — шансы белых, 0..1);
+ * after — шансы белых после хода; нужен, только если хода нет среди подсказок;
+ * prior — шансы белых до предыдущего хода соперника: null — хода не было, 'unknown' — ещё не посчитаны.
+ * Возвращает null, если анализа не хватает.
+ */
+export function rateMove({ fen, uci, color, before, after, prior = null, recapture = false }) {
+  const chance = (share) => (color === 'w' ? share : 1 - share);
+  const listed = before.lines.find((l) => l.uci === uci);
+  if (!listed && after == null) return null;
+  const best = chance(before.share);
+  const got = chance(listed ? listed.share : after);
+  const loss = best - got;
+  const top = uci === before.lines[0].uci;
+  const second = before.lines[1] ? chance(before.lines[1].share) : null;
+
+  if ((top || loss <= 0.02) && second !== null) {
+    if (got >= 0.45 && second < 0.95 && isSacrifice(fen, uci)) return 'brilliant';
+    if (top && best - second >= 0.15 && !recapture) return 'great';
+  }
+  if (top || loss <= 0) return 'best';
+  if (loss <= 0.02) return 'excellent';
+  if (loss <= 0.05) return 'good';
+  if (loss <= 0.1) return 'inaccuracy';
+  // Шанс упущен, но позиция ещё не хуже: это не зевок, а пропущенная возможность.
+  if (got >= 0.4) {
+    if (best >= 0.85 && got < 0.7) return 'missedWin';
+    if (prior === 'unknown') return null;
+    if (prior !== null && best - chance(prior) > 0.1) return 'miss';
+  }
+  if (loss <= 0.2) return 'mistake';
+  return 'blunder';
+}
