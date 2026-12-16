@@ -122,7 +122,7 @@ function think() {
     moves: game.uciMoves,
     count: Math.min(HINTS, game.legal().length),
     movetime,
-    onProgress: (depth) => { $('tagText').textContent = `Analyzing, depth ${depth}`; },
+    onProgress: (depth) => { $('tagText').textContent = `Depth ${depth}…`; },
     onDone: (raw) => {
       lines = raw.map((i) => ({
         uci: i.pv[0],
@@ -292,8 +292,12 @@ function setEval(share, label) {
   const el = $('eval');
   el.classList.toggle('flip', side === 'b');
   el.style.setProperty('--w', share);
-  el.setAttribute('aria-label', label);
-  el.title = label;
+  const white = Math.round(share * 100);
+  $('oddsW').textContent = `${white}%`;
+  $('oddsB').textContent = `${100 - white}%`;
+  const text = `Win chance: White ${white}%, Black ${100 - white}%. ${label}`;
+  el.setAttribute('aria-label', text);
+  el.title = text;
 }
 
 /** Запись партии как на бланке: номер, ход белых, ход чёрных. */
@@ -514,16 +518,17 @@ $('time').onchange = (e) => { movetime = Number(e.target.value); store.set('time
 
 const root = document.documentElement;
 const syncTheme = () => {
+  $('theme').setAttribute('aria-checked', root.dataset.theme === 'dark');
   document.querySelector('meta[name=theme-color]').content = root.dataset.theme === 'dark' ? '#0a0a0a' : '#f1f1ef';
 };
+let theming = 0;
 $('theme').onclick = () => {
-  const swap = () => {
-    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
-    try { localStorage.theme = root.dataset.theme; } catch { /* приватный режим */ }
-    syncTheme();
-  };
-  if (document.startViewTransition && !calm.matches) document.startViewTransition(swap).ready.catch(() => {}); // прервана новым нажатием
-  else swap();
+  root.classList.add('theming'); // плавный переход цветов, см. style.css
+  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  try { localStorage.theme = root.dataset.theme; } catch { /* приватный режим */ }
+  syncTheme();
+  clearTimeout(theming);
+  theming = setTimeout(() => root.classList.remove('theming'), 550);
 };
 syncTheme();
 

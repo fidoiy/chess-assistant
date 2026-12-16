@@ -15,8 +15,19 @@
 </head>
 <body>
 <main class="stage">
+  <header class="topbar">
+    <button class="theme" id="theme" role="switch" aria-checked="false" aria-label="Dark theme" title="Light or dark theme">
+      <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.5 1.5M16.9 16.9l1.5 1.5M18.4 5.6l-1.5 1.5M7.1 16.9l-1.5 1.5"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
+    </button>
+  </header>
+
   <section class="boardwrap" aria-label="Chessboard">
-    <div class="eval" id="eval" role="img" aria-label="Position evaluation"><i></i></div>
+    <div class="scale" id="eval" role="img" aria-label="Position evaluation">
+      <span class="odds odds--w"><span>White</span> <b id="oddsW">–</b></span>
+      <div class="eval"><i></i></div>
+      <span class="odds odds--b"><span>Black</span> <b id="oddsB">–</b></span>
+    </div>
     <div class="board" id="board"></div>
     <div class="hints" id="hints" role="group" aria-label="Best moves"></div>
   </section>
@@ -99,9 +110,6 @@
 </main>
 <footer class="credit">
   <span>powered by <a href="https://t.me/oktamjonv" target="_blank" rel="noopener">asrorshef</a></span>
-  <button class="round" id="theme" aria-label="Switch between light and dark theme" title="Light or dark theme">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
-  </button>
 </footer>
 <noscript>The board and the engine need JavaScript.</noscript>
 <script type="module" src="js/app.js"></script>
