@@ -11,6 +11,13 @@ import { formatScore, whiteScore, whiteShare } from './uci.js';
 
 const $ = (id) => document.getElementById(id);
 const HINTS = 3;
+let following = false;
+let externalSession = null;
+let externalPlacement = null;
+let manualState = null;
+let analysisEpoch = 0;
+const canAnalyze = () => !externalPlacement && !reviewer.on && !edit;
+let deferredSync = null;
 
 /* ---------- Сохранение на этом устройстве ---------- */
 const store = {
@@ -38,7 +45,7 @@ const evals = new Map(); // анализ каждой встреченной п�
 let played = null;       // только что сделанный ход: его оценка появляется с подписью
 
 /* ---------- Доска ---------- */
-const canGrab = (sq) => !reviewer?.on && (edit
+const canGrab = (sq) => !following && !reviewer?.on && (edit
   ? !!edit.pieces[sq]
   : !asking && board.pieces[sq]?.[0] === game.turn && !game.status().over);
 
@@ -52,8 +59,13 @@ const board = new Board($('board'), {
 const engine = new Engine({ onFail: showFailure });
 const reviewer = new Reviewer({
   board, setEval,
-  onClose: () => { think(); draw(); },
+  onClose: () => {
+    if (deferredSync) { const apply = deferredSync; deferredSync = null; apply(); if (!following) { think(); draw(); } }
+    else { think(); draw(); }
+  },
   onPosition: (fen, view) => {
+    // A position explicitly selected in Game Review is a local analysis position.
+    deferredSync = null; following = false; externalSession = null; externalPlacement = null; manualState = null;
     previous = game.moves.length ? game : null; // прежнюю партию вернёт Restore
     game = new Game(fen);
     side = view;
@@ -66,7 +78,7 @@ const reviewer = new Reviewer({
 
 /* ---------- Игра ---------- */
 function tapPlay(sq) {
-  if (asking) return;
+  if (asking || following) return;
   if (selected && selected !== sq && game.legal(selected).some((m) => m.to === sq)) {
     tryMove(selected, sq);
     return;
@@ -76,6 +88,7 @@ function tapPlay(sq) {
 }
 
 function dropPlay(from, to) {
+  if (following) return;
   if (to && game.legal(from).some((m) => m.to === to)) tryMove(from, to, to);
   else { selected = null; draw(); }
 }
@@ -94,7 +107,7 @@ async function tryMove(from, to, dropped) {
 }
 
 function play(uci, dropped) {
-  if (asking || !game.play(uci)) return;
+  if (asking || following || !game.play(uci)) return;
   previous = null;
   played = game.last;
   moveSound(dropped);
@@ -109,7 +122,7 @@ function moveSound(dropped) {
 }
 
 function jump(n) {
-  if (edit || asking || n === game.cursor || n < 0 || n > game.moves.length) return;
+  if (following || edit || asking || n === game.cursor || n < 0 || n > game.moves.length) return;
   const forward = n === game.cursor + 1;
   game.goTo(n);
   if (forward) moveSound();
@@ -118,16 +131,18 @@ function jump(n) {
 
 function positionChanged(motion) {
   selected = null;
-  store.set('game', game.serialize());
-  rateKnown(); // предложенный ход уже оценён, ждать движок не нужно
+  if (!following) store.set('game', game.serialize());
+  rateKnown(); // restore classifications for synchronized as well as local moves
   think();
   draw(motion);
 }
 
 /* ---------- Анализ: ровно три лучших хода ---------- */
 function think() {
+  const epoch = ++analysisEpoch;
   lines = null;
   $('play').className = 'panel';
+  if (!canAnalyze()) { engine.cancel(); return; }
   const status = game.status();
   if (status.over) {
     engine.cancel();
@@ -137,7 +152,12 @@ function think() {
   }
 
   const key = `${movetime}|${game.start}|${game.uciMoves.join(' ')}`;
-  if (cache.has(key)) { engine.cancel(); lines = cache.get(key); rateMoves(); return; }
+  if (cache.has(key)) {
+    engine.cancel(); lines = cache.get(key);
+    const rated = lines.map(l => ({uci:l.uci, share:whiteShare(l.score)}));
+    if (rated.length) evals.set(posKey(game.cursor), {share:rated[0].share, lines:rated});
+    rateMoves(); return;
+  }
 
   const { fen, turn } = game;
   const pos = posKey(game.cursor);
@@ -148,8 +168,9 @@ function think() {
     moves: game.uciMoves,
     count: Math.min(HINTS, game.legalCount),
     movetime,
-    onProgress: (depth) => { $('tagText').textContent = `Depth ${depth}…`; },
+    onProgress: (depth) => { if (epoch === analysisEpoch && canAnalyze()) $('tagText').textContent = `Depth ${depth}…`; },
     onDone: (raw) => {
+      if (epoch !== analysisEpoch || !canAnalyze() || game.fen !== fen || !raw.length) return;
       lines = raw.map((i) => ({
         uci: i.pv[0],
         from: i.pv[0].slice(0, 2),
@@ -206,17 +227,21 @@ function rateKnown() {
 
 /** Обновляет значки, а недостающий анализ досчитывает в фоне. */
 function rateMoves() {
+  if (!canAnalyze()) return;
   const missing = rateKnown();
-  if (edit) return;
   drawMoves();
   drawBadge();
-  if (missing === null) return;
+  if (missing === null || missing < 0) return;
+  const epoch = analysisEpoch;
   const past = new Game(game.fenAt(missing));
   const pos = posKey(missing);
   engine.analyze({
     fen: game.start, moves: game.moves.slice(0, missing).map((m) => m.uci), count: Math.min(HINTS, past.legalCount), movetime: 500,
     onProgress() {},
-    onDone: (raw) => { remember(pos, raw, past.turn); rateMoves(); },
+    onDone: (raw) => {
+      if (epoch !== analysisEpoch || !canAnalyze() || !raw.length) return;
+      remember(pos, raw, past.turn); rateMoves();
+    },
   });
 }
 
@@ -229,6 +254,24 @@ function drawBadge() {
 
 /* ---------- Отрисовка ---------- */
 function draw(motion = {}) {
+  if (externalPlacement) {
+    board.render({pieces: externalPlacement.pieces || parseBoard(game.fen.split(' ')[0]), side, selected:null, targets:[]});
+    board.arrows([]); $('hints').textContent='';
+    // Keep a verified history during transient DOM animations; avoid clearing the
+    // move list behind drawMoveList's render cache.
+    if (externalSession !== null) { drawMoves(); drawBadge(); }
+    else { drawMoveList($('moves'), {start: START_FEN, moves: [], cursor: 0, onJump: jump}); board.badge(null); }
+    for (const id of ['start','undo','redo','restart']) $(id).disabled=true;
+    $('tagText').textContent='Waiting for verified position';
+    $('alert').hidden=true; $('note').hidden=true; setTitle('Board synchronization');
+    if (externalSession === null) {
+      $('oddsW').textContent = $('oddsB').textContent = '–';
+      $('eval').style.setProperty('--w', 0.5);
+    }
+    $('eval').classList.toggle('flip', side === 'b');
+    $('eval').title = 'Waiting for verified position'; $('eval').setAttribute('aria-label', 'Waiting for verified position');
+    return;
+  }
   if (edit) { drawEditor(); return; }
   const pieces = parseBoard(game.fen.split(' ')[0]);
   board.render({
@@ -241,10 +284,10 @@ function draw(motion = {}) {
   drawHints();
   drawMoves();
   drawBadge();
-  $('start').disabled = !game.canUndo;
-  $('undo').disabled = !game.canUndo;
-  $('redo').disabled = !game.canRedo;
-  $('restart').disabled = !previous && !game.moves.length && game.start === START_FEN;
+  $('start').disabled = following || !game.canUndo;
+  $('undo').disabled = following || !game.canUndo;
+  $('redo').disabled = following || !game.canRedo;
+  $('restart').disabled = following || (!previous && !game.moves.length && game.start === START_FEN);
   $('restartText').textContent = previous ? 'Restore' : 'Restart';
 }
 
@@ -252,32 +295,38 @@ function drawHints() {
   const status = game.status();
   const notes = status.note ? [status.note] : [];
   const box = $('hints');
-  const fresh = lines !== shown;
-  shown = lines;
+  const visible = canAnalyze() ? lines : null;
+  const fresh = visible !== shown;
+  shown = visible;
   box.textContent = '';
-  box.classList.toggle('fresh', !!lines && fresh);
+  box.classList.toggle('fresh', !!visible && fresh);
   box.classList.toggle('top', game.turn !== side); // подсказки стоят у стороны того, кто ходит
   setTitle(status.title || (game.turn === 'w' ? 'White moves' : 'Black moves'));
 
   if (status.over) {
     $('tagText').textContent = 'Game over';
     setEval(overShare(status), status.note);
-  } else if (lines) {
+  } else if (lines?.length) {
     $('tagText').textContent = `Depth ${lines[0].depth}`;
-    lines.forEach((l, i) => box.append(hintCard(l, i)));
-    if (lines.length < HINTS) {
+    if (visible) visible.forEach((l, i) => box.append(hintCard(l, i)));
+    if (visible && lines.length < HINTS) {
       notes.push(`Only ${lines.length === 1 ? 'one legal move' : 'two legal moves'} in this position`);
     }
     const score = formatScore(lines[0].score);
     setEval(whiteShare(lines[0].score), `Evaluation ${score}. Plus favors White, minus favors Black`);
-  } else {
+  } else if (canAnalyze()) {
     for (let i = 1; i <= Math.min(HINTS, game.legalCount); i++) {
       box.insertAdjacentHTML('beforeend', `<div class="hint hint--wait n${i}"><span class="hint__n">${i}</span><b></b></div>`);
     }
   }
+  if (!status.over && !lines?.length) {
+    const known = evals.get(posKey(game.cursor));
+    if (known) setEval(known.share, 'Cached evaluation');
+    // Keep the previous valid percentage during a brief recalculation.
+  }
   $('alert').hidden = !game.check || status.over;
   // Игрок взял фигуру: остаются только её лучшие клетки, без линий.
-  const marks = (lines || []).map((l, rank) => ({ ...l, rank }));
+  const marks = (visible || []).map((l, rank) => ({ ...l, rank }));
   board.arrows(selected ? marks.filter((m) => m.from === selected) : marks, fresh && !selected, !!selected);
   $('note').hidden = !notes.length;
   $('note').textContent = notes.join('. ');
@@ -296,7 +345,6 @@ function hintCard(line, i) {
   const b = document.createElement('button');
   b.className = `hint n${i + 1}`;
   b.setAttribute('aria-label', `Option ${i + 1}: ${first.san}, evaluation ${score}`);
-  const tail = rest.map((m) => (m.num ? `${m.num} ${m.san}` : m.san)).join(' ');
   b.innerHTML = `<span class="hint__n">${i + 1}</span>`
     + `<span class="hint__san${first.san.length > 5 ? ' long' : ''}">${first.san}</span>`
     + `<span class="hint__score">${score}</span>`;
@@ -304,6 +352,7 @@ function hintCard(line, i) {
   // Продолжение варианта показываем в строке статуса, чтобы не загромождать полоску.
   const tag = $('tagText');
   const status = tag.textContent;
+  const tail = rest.map(m => (m.num ? `${m.num} ${m.san}` : m.san)).join(' ');
   const full = `${first.num} ${first.san} ${tail}`.trim();
   const on = () => { board.highlight(i); tag.textContent = full; };
   const off = () => { board.highlight(null); if (tag.textContent === full) tag.textContent = status; };
@@ -331,7 +380,7 @@ function drawMoves() {
 }
 
 function showFailure() {
-  if (edit) return;
+  if (edit || !canAnalyze()) return;
   if (reviewer.on) return; // у разбора свои движки, а этот перезапустится при возврате к игре
   lines = null;
   $('play').className = 'panel failed';
@@ -350,7 +399,7 @@ function showFailure() {
 const RIGHTS = { w: ['K', 'Q'], b: ['k', 'q'] };
 
 function openEditor() {
-  if (asking) return;
+  if (asking || following) return;
   engine.cancel();
   const [placement, turn, castling] = game.fen.split(' ');
   edit = { pieces: parseBoard(placement), turn, castling, tool: null };
@@ -453,10 +502,10 @@ for (const code of ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB', 
 }
 
 $('openReview').onclick = () => {
-  if (asking) return;
+  if (asking || edit || reviewer.on) return;
   selected = null;
-  engine.cancel();
-  reviewer.open(game.moves.length ? { start: game.start, moves: game.moves.map((m) => m.uci) } : null, side);
+  ++analysisEpoch; engine.cancel();
+  reviewer.open(game.moves.length && (!externalPlacement || externalSession !== null) ? { start: game.start, moves: game.moves.map((m) => m.uci) } : null, side);
 };
 $('edit').onclick = openEditor;
 $('cancel').onclick = closeEditor;
@@ -486,14 +535,18 @@ $('start').onclick = () => jump(0);
 $('undo').onclick = () => jump(game.cursor - 1);
 $('redo').onclick = () => jump(game.cursor + 1);
 $('restart').onclick = () => {
-  if (asking) return;
+  if (asking || following) return;
   [game, previous] = previous ? [previous, null] : [new Game(), game];
   positionChanged();
 };
 for (const i of $('side').querySelectorAll('input')) i.checked = i.value === side;
-$('side').onchange = (e) => { side = e.target.value; store.set('side', side); draw(); };
+$('side').onchange = (e) => {
+  if (following) { for (const i of $('side').querySelectorAll('input')) i.checked = i.value === side; return; }
+  if (reviewer.on) return;
+  side = e.target.value; store.set('side', side); think(); draw();
+};
 for (const i of $('time').querySelectorAll('input')) i.checked = Number(i.value) === movetime;
-$('time').onchange = (e) => { movetime = Number(e.target.value); store.set('time', movetime); think(); draw(); };
+$('time').onchange = (e) => { movetime = Number(e.target.value); store.set('time', movetime); if (!reviewer.on) { think(); draw(); } };
 
 const root = document.documentElement;
 const syncTheme = () => {
@@ -525,6 +578,7 @@ syncTheme();
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (reviewer.on) { reviewer.key(e); return; }
+  if (following) return;
   if (edit || asking || e.target.closest('input')) return;
   if (e.key === 'Home') { e.preventDefault(); jump(0); }
   else if (e.key === 'ArrowLeft') jump(game.cursor - 1);
@@ -536,3 +590,68 @@ document.addEventListener('keydown', (e) => {
 think();
 draw();
 setTimeout(readBook, 500);
+
+
+// Synchronization is deliberately separate from the original HTML, CSS and Board renderer.
+function beginFollowing() {
+  if (following) return;
+  manualState = {game, side, previous};
+  following = true;
+  if (edit) { edit = null; selected = null; $('board').classList.remove('erasing'); showEditor(false); }
+  engine.cancel();
+}
+function setExternalSide(orientation) {
+  if (orientation === 'w' || orientation === 'b') side = orientation;
+  for (const i of $('side').querySelectorAll('input')) i.checked = i.value === side;
+}
+function applyPosition(result, orientation, session) {
+  const wasFollowing = following;
+  beginFollowing();
+  const same = wasFollowing && externalSession === session;
+  externalSession = session;
+  externalPlacement = null;
+  ++analysisEpoch; engine.cancel();
+  const before = game.fen;
+  const nextMove = same && before !== result.fen ? game.legal().find(m => m.after === result.fen) : null;
+  let advanced = false;
+  if (result.start && Array.isArray(result.moves)) {
+    const current = game.uciMoves;
+    if (same && game.start === result.start && result.moves.length === current.length + 1 && current.every((m,i)=>m===result.moves[i])) {
+      advanced = game.play(result.moves.at(-1));
+    } else if (!same || game.start !== result.start || current.join(' ') !== result.moves.join(' ')) {
+      game = new Game(result.start, result.moves);
+    }
+  } else if (!same || before !== result.fen) {
+    if (nextMove) advanced = game.play(nextMove.from + nextMove.to + (nextMove.promotion || ''));
+    if (!advanced) game = new Game(result.fen);
+  }
+  if (game.fen !== result.fen) { game = new Game(result.fen); advanced = false; }
+  setExternalSide(orientation);
+  previous = null;
+  played = advanced ? game.last : null;
+  if (advanced) moveSound();
+  positionChanged(advanced ? {capture:true} : undefined);
+}
+function applyUnavailable(data) {
+  if (data) {
+    beginFollowing(); externalPlacement = data; setExternalSide(data.orientation);
+    ++analysisEpoch; engine.cancel(); lines = null; selected = null; draw();
+  } else if (following) {
+    ++analysisEpoch; engine.cancel(); following = false; externalPlacement = null; externalSession = null;
+    if (manualState) { ({game,side,previous} = manualState); manualState = null; }
+    setExternalSide(side); selected = null; played = null; think(); draw();
+  }
+}
+// Review owns the existing board and evaluation bar until it is closed.
+// Keep only the latest external snapshot; never overwrite a review frame.
+function dispatchSync(apply) {
+  if (reviewer.on) { deferredSync = apply; return; }
+  apply();
+}
+// Only the extension has this module; the site runs without it.
+if (globalThis.chrome?.runtime?.id) {
+  import('../recognition/panel.js').then(({ connectRecognition }) => connectRecognition(
+    (...args) => dispatchSync(() => applyPosition(...args)),
+    (data) => dispatchSync(() => applyUnavailable(data)),
+  ));
+}

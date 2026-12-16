@@ -42,6 +42,8 @@ Accuracy for both players, a graph of the game and a count of the best moves, mi
 
 The same board in Chrome's side panel. It needs Chrome 116 or newer and works offline, except for opening Lichess links.
 
+The panel follows the board of the open tab on Lichess analysis and study pages, and on Chess.com analysis pages and games against the computer. It does not read games against other people.
+
 1. **[Download the ZIP](https://fidoiy.github.io/chess-assistant/chess-assistant-extension.zip)** and unzip it into a folder you will keep. Chrome runs the extension from there.
 2. Open `chrome://extensions` and turn on **Developer mode** in the top right corner.
 3. Click **Load unpacked** and choose the unzipped folder, the one with `manifest.json` inside.

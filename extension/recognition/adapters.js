@@ -1,0 +1,53 @@
+// Read rendered boards only. Never interact with site controls.
+(() => {
+ const files='abcdefgh';
+ const mode=(url=location.href)=>globalThis.ChessRecognitionMode(url);
+ function read(board, site) {
+  const pieces={};
+  const black=site==='lichess' ? !!board.closest('.orientation-black') : board.dataset.orientation==='black'||board.dataset.orientation==='b'||board.classList.contains('flipped') || !!board.closest('.flipped,.orientation-black');
+  const rect=board.getBoundingClientRect();
+  if(rect.width<80 || rect.height<80) return null;
+  for(const el of board.querySelectorAll(site==='lichess'?'piece':'.piece')) {
+   if(el.matches('.ghost,.dragging,.anim,.fading') || el.closest('.promotion-choice')) return null;
+   const cls=[...el.classList]; let code,sq;
+   if(site==='lichess') {
+    const color=cls.includes('white')?'w':cls.includes('black')?'b':null;
+    const type=['pawn','knight','bishop','rook','queen','king'].find(x=>cls.includes(x));
+    if(!color||!type) continue;
+    code=color+({knight:'N',pawn:'P',bishop:'B',rook:'R',queen:'Q',king:'K'}[type]);
+    sq=el.cgKey;
+    if(!/^[a-h][1-8]$/.test(sq||'')) {
+     const r=el.getBoundingClientRect(); const x=(r.left+r.width/2-rect.left)/rect.width*8, y=(r.top+r.height/2-rect.top)/rect.height*8;
+     const f=Math.floor(x), rank=Math.floor(y);
+     if(f<0||f>7||rank<0||rank>7||Math.abs(x-f-.5)>.18||Math.abs(y-rank-.5)>.18) return null;
+     sq=files[black?7-f:f]+(black?rank+1:8-rank);
+    }
+   } else {
+    const p=cls.find(x=>/^[wb][pnbrqk]$/.test(x)); const s=cls.find(x=>/^square-[1-8][1-8]$/.test(x));
+    if(!p||!s) continue;
+    code=p[0]+p[1].toUpperCase(); sq=files[Number(s[7])-1]+s[8];
+   }
+   if(pieces[sq]) return null; pieces[sq]=code;
+  }
+  if(Object.values(pieces).filter(x=>x==='wK').length!==1||Object.values(pieces).filter(x=>x==='bK').length!==1) return null;
+  const history=readHistory(site);
+  const fen=board.getAttribute('data-fen');
+  return {pieces,orientation:black?'b':'w',history,fen:fen||null};
+ }
+ function readHistory(site){
+  const selectors=site==='chesscom'?['wc-simple-move-list .node.main-line-ply','wc-simple-move-list .node','vertical-move-list .node.main-line-ply','vertical-move-list .node']:['.analyse__moves move'];
+  for(const selector of selectors){
+   const nodes=[...document.querySelectorAll(selector)]; if(!nodes.length||nodes.length>1200)continue;
+   const moves=nodes.map(n=>{
+    const raw=n.getAttribute('data-san')||n.querySelector('san,.node-highlight-content')?.textContent||n.textContent||'';
+    const figurine=n.querySelector('[data-figurine]')?.getAttribute('data-figurine');
+    let san=raw.trim().replace(/^[0-9]+\.(?:\.\.)?\s*/,'').replace(/[!?]+$/,'').replace(/[♔♚]/g,'K').replace(/[♕♛]/g,'Q').replace(/[♖♜]/g,'R').replace(/[♗♝]/g,'B').replace(/[♘♞]/g,'N');
+    if(figurine&&/^[KQRBN]$/i.test(figurine)&&!/^[KQRBN]/.test(san))san=figurine.toUpperCase()+san;
+    return san;
+   });
+   if(moves.every(m=>/^(?:[KQRBN]?[a-h1-8]{0,2}x?[a-h][1-8](?:=?[QRBN])?|[O0]-[O0](?:-[O0])?)[+#]?$/.test(m)))return moves;
+  }
+  return [];
+ }
+ globalThis.ChessRecognition={mode,allowed:()=>!!mode(),read,site:board=>board.matches('cg-board')?'lichess':'chesscom',find:()=>[...document.querySelectorAll('cg-board,wc-chess-board,chess-board')].find(b=>b.getBoundingClientRect().width>=80&&b.getBoundingClientRect().height>=80)||null};
+})();

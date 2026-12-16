@@ -2,16 +2,56 @@
   "manifest_version": 3,
   "name": "Chess Assistant",
   "short_name": "Chess",
-  "version": "1.1.0",
+  "version": "1.5.2",
   "description": "The three best moves for any position, on a board in the side panel.",
   "minimum_chrome_version": "116",
-  "permissions": ["sidePanel"],
-  "background": { "service_worker": "background.js" },
-  "side_panel": { "default_path": "index.html" },
-  "action": { "default_title": "Open Chess Assistant" },
-  "commands": { "_execute_action": { "suggested_key": { "default": "Alt+Shift+C" } } },
-  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "permissions": [
+    "sidePanel",
+    "scripting"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "index.html"
+  },
+  "action": {
+    "default_title": "Open Chess Assistant"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+C"
+      }
+    }
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
   "content_security_policy": {
     "extension_pages": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://lichess.org; object-src 'none'"
-  }
+  },
+  "host_permissions": [
+    "https://www.chess.com/*",
+    "https://chess.com/*",
+    "https://lichess.org/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.chess.com/*",
+        "https://chess.com/*",
+        "https://lichess.org/*"
+      ],
+      "js": [
+        "recognition/routes.js",
+        "recognition/adapters.js",
+        "recognition/observer.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
 }

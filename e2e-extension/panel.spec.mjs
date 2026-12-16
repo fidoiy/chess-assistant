@@ -97,3 +97,39 @@ test('ничего не обрезано при любой ширине пане
     }), `ширина ${width}`).toEqual([]);
   }
 });
+
+// Макеты страниц: настоящие сайты в тестах не открываем.
+const START = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
+const boardPage = (e4) => {
+  const at = (p, f, r) => `<div class="piece ${p} square-${f}${r}"></div>`;
+  const all = START.flatMap((p, i) => [at(`w${p}`, i + 1, 1), at('wp', i + 1, e4 && i === 4 ? 4 : 2), at('bp', i + 1, 7), at(`b${p}`, i + 1, 8)]);
+  return `<wc-chess-board style="display:block;width:400px;height:400px">${all.join('')}</wc-chess-board>`
+    + `<wc-simple-move-list>${e4 ? '<div class="node">e4</div>' : ''}</wc-simple-move-list>`;
+};
+const openSite = async (context, url) => {
+  await context.route('https://www.chess.com/**', (r) => r.fulfill({ contentType: 'text/html', body: boardPage(true) }));
+  const tab = await context.newPage();
+  await tab.goto(url);
+  await tab.bringToFront();
+  return tab;
+};
+
+test('доска следует за страницей анализа и возвращает свою партию', async ({ context, page }) => {
+  await expect(hints(page)).toHaveCount(3);
+  const tab = await openSite(context, 'https://www.chess.com/analysis');
+  await expect(page.locator('#title')).toHaveText('Black moves');
+  await expect(page.locator('#moves button')).toHaveCount(1);
+  await expect(hints(page)).toHaveCount(3);
+  await tab.close();
+  await page.bringToFront();
+  await expect(page.locator('#title')).toHaveText('White moves');
+  await expect(page.locator('#moves button')).toHaveCount(0);
+});
+
+test('партия против человека не читается', async ({ context, page }) => {
+  await expect(hints(page)).toHaveCount(3);
+  const tab = await openSite(context, 'https://www.chess.com/game/live/1');
+  await tab.waitForTimeout(2500);
+  await expect(page.locator('#title')).toHaveText('White moves');
+  await expect(page.locator('#moves button')).toHaveCount(0);
+});

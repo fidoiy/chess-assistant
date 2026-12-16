@@ -37,11 +37,12 @@ test('расширение: на странице нет встроенных с
   assert.match(html, /href="style\.css">\s*<link rel="stylesheet" href="extension\.css">/); // после стилей сайта
 });
 
-test('расширение: файлы манифеста на месте, доступ к чужим страницам не запрашивается', async () => {
+test('расширение: файлы манифеста на месте, доступ только к Lichess и Chess.com', async () => {
   const m = JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8'));
-  for (const f of [m.side_panel.default_path, m.background.service_worker, ...Object.values(m.icons)]) await access(join(dir, f));
-  assert.deepEqual(m.permissions, ['sidePanel']);
-  assert.equal(m.host_permissions, undefined);
-  assert.equal(m.content_scripts, undefined);
+  for (const f of [m.side_panel.default_path, m.background.service_worker, ...Object.values(m.icons), ...m.content_scripts[0].js]) await access(join(dir, f));
+  assert.deepEqual(m.permissions, ['sidePanel', 'scripting']);
+  const sites = ['https://www.chess.com/*', 'https://chess.com/*', 'https://lichess.org/*'];
+  assert.deepEqual(m.host_permissions, sites);
+  assert.deepEqual(m.content_scripts.map((s) => s.matches), [sites]);
   assert.match(m.content_security_policy.extension_pages, /connect-src 'self' https:\/\/lichess\.org;/); // партии по ссылке
 });
