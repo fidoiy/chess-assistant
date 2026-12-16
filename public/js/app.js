@@ -12,6 +12,7 @@ import { formatScore, whiteScore, whiteShare } from './uci.js';
 
 const $ = (id) => document.getElementById(id);
 const HINTS = 3;
+const LEVEL_NAMES = ['Excellent', 'Good', 'Norm']; // по месту среди трёх лучших
 let following = false;
 let externalSession = null;
 let externalPlacement = null;
@@ -428,7 +429,7 @@ function drawHints() {
     setEval(whiteShare(lines[0].score), `Evaluation ${score}. Plus favors White, minus favors Black`);
   } else if (canHint()) {
     for (let i = 1; i <= Math.min(HINTS, game.legalCount); i++) {
-      box.insertAdjacentHTML('beforeend', `<div class="hint hint--wait n${i}"><span class="hint__n">${i}</span><b></b></div>`);
+      box.insertAdjacentHTML('beforeend', `<div class="hint hint--wait n${i}"><span class="hint__n">${i}</span><span class="hint__text"><span class="hint__level">${LEVEL_NAMES[i - 1]}</span><b></b></span></div>`);
     }
   }
   if (!status.over && !lines?.length) {
@@ -462,10 +463,11 @@ function hintCard(line, i) {
   const score = formatScore(line.score);
   const b = document.createElement('button');
   b.className = `hint n${i + 1}`;
-  b.setAttribute('aria-label', `Option ${i + 1}: ${first.san}, evaluation ${score}`);
+  b.setAttribute('aria-label', `${LEVEL_NAMES[i]}: ${first.san}, evaluation ${score}`);
   b.innerHTML = `<span class="hint__n">${i + 1}</span>`
-    + `<span class="hint__san${first.san.length > 5 ? ' long' : ''}">${sanHtml(first.san, game.turn)}</span>`
-    + `<span class="hint__score">${score}</span>`;
+    + `<span class="hint__text"><span class="hint__level">${LEVEL_NAMES[i]}</span>`
+    + `<span class="hint__line"><span class="hint__san${first.san.length > 5 ? ' long' : ''}">${first.san}</span>`
+    + `<span class="hint__score">${score}</span></span></span>`;
   b.onclick = () => play(line.uci);
   // Продолжение варианта показываем в строке статуса, чтобы не загромождать полоску.
   const tag = $('tagText');
@@ -621,7 +623,7 @@ for (const code of ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB', 
 
 $('openReview').onclick = () => {
   if (asking || edit || reviewer.on) return;
-  selected = null;
+  if (selected) { selected = null; draw(); } // выделение не должно остаться под разбором
   ++analysisEpoch; engine.cancel();
   $('eval').classList.remove('off');
   reviewer.open(game.moves.length && (!externalPlacement || externalSession !== null) ? { start: game.start, moves: game.moves.map((m) => m.uci) } : null, side);

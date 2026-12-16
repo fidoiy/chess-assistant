@@ -5,8 +5,8 @@
   --line: rgb(27 27 27 / .12); --soft: #e7e7e4; --soft-hover: #dfdfdb;
   --bg: #f1f1ef; --thumb: #fff; --on-fg: #fff; --fg-hover: #000;
   --sq-light: #e6e6e1; --sq-dark: #aeb1aa; --man: #cdcfc9;
-  --accent: #2443d6; --m1: #1d8a46; --m2: #2f5fe0; --m3: #c76a00;
-  --danger: #c2261c; --on-danger: #fff; --focus: #2443d6;
+  --accent: #1b7a43; --m1: #1d8a46; --m2: #2f5fe0; --m3: #c76a00;
+  --danger: #c2261c; --on-danger: #fff; --focus: #1b7a43;
   --ease: cubic-bezier(.2, .7, .2, 1);
   --pad: 32px; --top: 32px; --panel: 380px; --gap: 48px; --strip: 44px;
   --space: 16px; /* между блоками; внутри блока — 4 или 8 px */
@@ -17,7 +17,7 @@
   --line: rgb(242 242 242 / .16); --soft: #181818; --soft-hover: #222;
   --bg: #0a0a0a; --thumb: #3a3a3a; --on-fg: #0a0a0a; --fg-hover: #fff;
   --sq-light: #d2d3ce; --sq-dark: #92968e; --man: #b4b7b0;
-  --danger: #ff7a70; --on-danger: #1b1b1b; --focus: #8fa2ff;
+  --danger: #ff7a70; --on-danger: #1b1b1b; --focus: #6fcf97;
   color-scheme: dark;
 }
 
@@ -94,16 +94,16 @@ button { cursor: pointer; }
 .sq.grab { cursor: grab; }
 .sq:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; z-index: 1; }
 .sq::before { content: ""; position: absolute; inset: 0; pointer-events: none; }
-.sq.last::before { background: var(--last, rgb(36 67 214 / .16)); transition: background .3s; }
-.sq.sel::before { background: rgb(36 67 214 / .38); }
+.sq.last::before { background: var(--last, rgb(27 122 67 / .16)); transition: background .3s; }
+.sq.sel::before { background: rgb(27 122 67 / .38); }
 /* Шах: клетка короля, расходящееся кольцо и пунктир от нападающей фигуры */
 .sq.check { z-index: 1; }
 .sq.check::before { inset: 4%; border-radius: 13%; background: rgb(214 40 30 / .62); box-shadow: 0 0 0 2px rgb(194 38 28), 0 0 22px 4px rgb(214 40 30 / .55); }
-.sq.check.sel::before { box-shadow: 0 0 0 4px rgb(36 67 214 / .8); }
+.sq.check.sel::before { box-shadow: 0 0 0 4px rgb(27 122 67 / .8); }
 .sq.check::after { content: ""; position: absolute; inset: 4%; border-radius: 13%; border: 3px solid rgb(214 40 30); opacity: 0; animation: alarm .7s ease-out .25s 2; }
 @keyframes alarm { from { opacity: .9; } to { opacity: 0; transform: scale(1.6); } }
 .threat circle { fill: #c2261c; animation: preview .3s var(--ease) .25s backwards; }
-.sq.over::before { box-shadow: inset 0 0 0 4px rgb(36 67 214 / .7); }
+.sq.over::before { box-shadow: inset 0 0 0 4px rgb(27 122 67 / .7); }
 /* Режим стирания: красная рамка вокруг доски и метка на фигуре под курсором */
 .board.erasing { box-shadow: 0 0 0 3px var(--danger); }
 .erasing .sq.grab { cursor: pointer; }
@@ -198,7 +198,7 @@ h1 { font-size: 34px; line-height: 1.1; font-weight: 500; letter-spacing: -.035e
 .hint + .hint, .bar button + button { border-left: 1px solid var(--line); }
 .hints.top { grid-area: top; }
 .hint {
-  display: grid; grid-template-columns: 20px auto auto; align-items: center; justify-content: center; column-gap: 10px;
+  display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; column-gap: 10px;
   width: 100%; height: var(--strip); padding: 0 12px; text-align: left;
   border: 0; background: var(--soft); outline-offset: -2px;
   transition: background .2s;
@@ -206,10 +206,14 @@ h1 { font-size: 34px; line-height: 1.1; font-weight: 500; letter-spacing: -.035e
 @media (hover: hover) { button.hint:hover, .bar button:hover:not(:disabled, [aria-pressed="true"]) { background: var(--soft-hover); } }
 button.hint:active, .bar button:active:not(:disabled, [aria-pressed="true"]) { background: var(--line); }
 .hint__n { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: #fff; font-size: 12px; line-height: 1; font-weight: 600; }
-.hint__san { font-size: 18px; line-height: 24px; font-weight: 500; letter-spacing: -.02em; }
-.hint__score { font-size: 14px; color: var(--fg-64); font-variant-numeric: tabular-nums; }
+/* Уровень сверху, под ним ход с оценкой на одной базовой линии */
+.hint__text { display: grid; }
+.hint__level { font-size: 11px; line-height: 14px; color: var(--fg-64); }
+.hint__line { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.hint__san { font-size: 16px; line-height: 20px; font-weight: 500; letter-spacing: -.02em; }
+.hint__score { font-size: 13px; line-height: 20px; color: var(--fg-64); font-variant-numeric: tabular-nums; }
 .hint--wait .hint__n { opacity: .35; }
-.hint--wait b { display: block; height: 12px; width: 56px; border-radius: 6px; background: var(--line); animation: pulse .8s infinite alternate; }
+.hint--wait b { display: block; height: 12px; margin: 4px 0; width: 56px; border-radius: 6px; background: var(--line); animation: pulse .8s infinite alternate; }
 
 .note { margin-top: 12px; font-size: 14px; line-height: 20px; color: var(--fg-72); }
 .note .pill { margin-top: 12px; display: block; }
@@ -244,6 +248,9 @@ button.hint:active, .bar button:active:not(:disabled, [aria-pressed="true"]) { b
 .duo { display: flex; justify-content: center; flex: none; width: 44px; height: 30px; padding: 2px; border-radius: 8px; background: var(--sq-light); }
 .duo img { width: 26px; height: 26px; margin: 0 -4px; }
 #castling .line { border-top: 1px solid var(--line); }
+/* Переключатели в строках одной ширины: края стоят друг под другом */
+.line .pick { width: 144px; }
+.line .pick span { padding: 0; }
 /* Белая плашка одна на переключатель и быстро переезжает к выбранному ответу */
 .pick { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 2px; border-radius: 18px; background: var(--soft); }
 .pick::before { content: ""; position: absolute; inset: 2px auto 2px 2px; width: calc((100% - 4px) / var(--n, 2)); border-radius: 16px; background: var(--thumb); box-shadow: 0 1px 3px rgb(0 0 0 / .16); transform: translateX(calc(var(--at, 0) * 100%)); transition: transform .18s cubic-bezier(.3, .8, .3, 1); }
@@ -262,7 +269,7 @@ button.hint:active, .bar button:active:not(:disabled, [aria-pressed="true"]) { b
 
 /* Запись партии: номер, белые, чёрные */
 .moves { list-style: none; padding: 0; margin-top: var(--space); flex: 1; min-height: 64px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; font-size: 14px; }
-.moves li { display: grid; grid-template-columns: 32px 1fr 1fr; align-items: center; }
+.moves li { display: grid; grid-template-columns: 32px calc(50% - 32px) 50%; align-items: center; } /* чёрные — ровно с середины, как кнопки над ними */
 .moves li + li { border-top: 1px solid var(--line); }
 .moves i { font-style: normal; color: var(--fg-64); font-variant-numeric: tabular-nums; }
 .moves li > span { padding: 0 10px; color: var(--fg-64); }
@@ -270,8 +277,6 @@ button.hint:active, .bar button:active:not(:disabled, [aria-pressed="true"]) { b
 .san { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 /* Фигура, которая ходила: на плашке видны и белые, и чёрные в обеих темах */
 .man { flex: none; width: 20px; height: 20px; border-radius: 5px; background: var(--man); }
-.hint__san { display: grid; }
-.hint .man { width: 22px; height: 22px; }
 .coach .san { vertical-align: top; }
 .moves button.future .man { opacity: .5; }
 .moves em { flex: none; width: 20px; height: 20px; border-radius: 50%; }
@@ -331,10 +336,11 @@ button.hint:active, .bar button:active:not(:disabled, [aria-pressed="true"]) { b
 
 /* График шансов: белая область — шансы белых */
 .graph { position: relative; height: 48px; margin: 0; }
-.graph svg { display: block; width: 100%; height: 100%; border-radius: 8px; background: #4a4a48; box-shadow: 0 0 0 1px var(--line); }
+.graph svg { display: block; width: 100%; height: 100%; border-radius: 8px; background: #4a4a48; }
+.graph::after { content: ""; position: absolute; inset: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); pointer-events: none; }
 .graph .area { fill: #fff; }
 .graph line { stroke: #8a8a8a; stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .6; }
-.graph .now { stroke: #3f63f0; stroke-width: 2; opacity: 1; }
+.graph .now { stroke: #2fa562; stroke-width: 2; opacity: 1; }
 .graph i { position: absolute; width: 8px; height: 8px; margin: -4px; border-radius: 50%; box-shadow: 0 0 0 1px #fff; pointer-events: none; }
 .graph input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .graph input:disabled { cursor: default; }
@@ -348,7 +354,7 @@ progress::-webkit-progress-value { background: var(--m1); }
 progress::-moz-progress-bar { background: var(--m1); }
 #reviewFail { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 0; }
 
-#review > .report { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; padding-top: 4px; }
+#review > .report { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
 .report > * { flex: none; }
 #headline { font-size: 14px; line-height: 20px; color: var(--fg-72); }
 /* Имена, точность и счёт ходов в одних колонках: белые по левому краю сетки, чёрные по правому */
@@ -377,13 +383,13 @@ progress::-moz-progress-bar { background: var(--m1); }
 
 /* Бот: вид партии, под ним слова тренера. */
 #botCoach { min-height: 64px; margin-top: 8px; }
+/* Главная кнопка ряда */
+#playBot { background: var(--accent); color: #fff; }
+@media (hover: hover) { .bar #playBot:hover { background: #166638; } }
+.bar #playBot:active { background: #11522d; }
 #playBot[hidden] + button { border-left: 0; }
 
-.source__head { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
-.source__head label { font-size: 14px; line-height: 20px; color: var(--fg-64); }
-.source__head button { position: relative; height: 32px; padding: 0 14px; border: 0; border-radius: 16px; background: var(--soft); font-size: 13px; font-weight: 500; transition: background .2s; }
-.source__head button::after { content: ""; position: absolute; inset: -6px 0; } /* зона нажатия 44 px */
-@media (hover: hover) { .source__head button:hover { background: var(--soft-hover); } }
+#review-load label[for] { display: block; margin-top: 8px; font-size: 14px; line-height: 20px; color: var(--fg-64); }
 textarea { display: block; width: 100%; margin-top: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: inherit; font: inherit; font-size: 14px; line-height: 20px; resize: vertical; }
 /* Что распознано: значок, вывод и подробность. Место занято всегда, кнопки не прыгают */
 .found { --tone: var(--fg-64); display: grid; align-content: center; min-height: 56px; margin-top: 8px; font-size: 13px; line-height: 18px; color: var(--fg-64); }
@@ -405,7 +411,7 @@ textarea { transition: border-color .2s; }
 textarea:has(+ .found.ok) { border-color: var(--m1); }
 .tip { margin: 8px 0; font-size: 13px; line-height: 18px; color: var(--fg-64); }
 
-@media (max-width: 1100px) { :root { --panel: 350px; --gap: 32px; } .hint { column-gap: 6px; padding: 0 4px; } .hint__san.long { font-size: 16px; } }
+@media (max-width: 1100px) { :root { --panel: 350px; --gap: 32px; } .hint { column-gap: 8px; padding: 0 8px; } }
 
 /* Планшет и телефон: доска сверху, всё остальное под ней. Высота в svh: доска не прыгает, когда прячется адресная строка */
 @media (max-width: 919px), (max-width: 1000px) and (max-height: 480px) {
@@ -433,14 +439,13 @@ textarea:has(+ .found.ok) { border-color: var(--m1); }
   .sq .f { bottom: 2px; right: 2px; }
   /* Подсказки всегда под доской, одной строкой */
   .hints, .hints.top { grid-area: bottom; width: 100%; min-height: var(--strip); }
-  .hint { grid-template-columns: 18px auto auto; column-gap: 5px; padding: 0 2px; }
+  .hint { grid-template-columns: 18px minmax(0, 1fr); column-gap: 6px; padding: 0 6px; }
+  .hint__line { gap: 5px; }
   .hint__n { width: 18px; height: 18px; font-size: 11px; }
-  .hint__san { font-size: 15px; line-height: 20px; }
-  .hint__san.long { font-size: 13px; }
-  .hint .man { width: 18px; height: 18px; }
-  .hint .long .man { display: none; } /* Nbxd7+: место нужно записи */
-  .hint .san { gap: 2px; }
-  .hint__score { font-size: 12px; line-height: 20px; }
+  .hint__san { font-size: 15px; line-height: 18px; }
+  .hint__san.long { font-size: 12px; }
+  .hint__san.long + .hint__score { margin-left: -2px; font-size: 11px; }
+  .hint__score { font-size: 12px; line-height: 18px; }
 
   .panel { grid-area: auto; height: auto; min-height: 0; margin-top: var(--space); }
   #play { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
@@ -451,7 +456,7 @@ textarea:has(+ .found.ok) { border-color: var(--m1); }
   #editor h1 { margin-bottom: 8px; }
   .bar button { height: 40px; }
   .line { height: 48px; font-size: 15px; }
-  .pick { width: 176px; }
+  .line .pick { width: 176px; }
   .pick span { padding: 0; }
   /* Кнопки компактные, но зона нажатия — вся высота строки */
   .pick input { inset: -8px 0; height: 48px; }
@@ -472,12 +477,13 @@ textarea:has(+ .found.ok) { border-color: var(--m1); }
   :root { --pad: 12px; }
   .stage { --size: min(100vw - 2 * var(--pad), max(100svh - 176px, 280px)); }
 }
-@media (max-width: 370px) { #editor .pick { width: 120px; } .duo { width: 40px; } #editor .line > span { gap: 8px; font-size: 14px; } .hint { column-gap: 4px; } .hint__san.long { font-size: 12px; } }
+@media (max-width: 370px) { #editor .pick { width: 120px; } .duo { width: 40px; } #editor .line > span { gap: 8px; font-size: 14px; } }
+/* Длинный ход и оценка рядом не помещаются: важнее ход */
+@media (max-width: 380px) { .hint__san.long + .hint__score { display: none; } }
 @media (max-width: 345px) {
   .hint__n { width: 16px; height: 16px; }
-  .hint { grid-template-columns: 16px auto auto; }
+  .hint { grid-template-columns: 16px minmax(0, 1fr); padding: 0 6px; }
   .hint__san { font-size: 14px; }
-  .hint__san.long + .hint__score, .hint .man { display: none; }
 }
 /* Телефон горизонтально: доска во всю высоту слева и остаётся на месте, справа прокручивается панель */
 @media (max-width: 1000px) and (max-height: 480px) and (orientation: landscape) {

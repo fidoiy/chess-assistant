@@ -86,9 +86,11 @@ test('расстановки позиции нет, подсказки и зап
   await expect(page.locator('#playBot')).toBeHidden(); // бот есть только на сайте
   await expect(page.locator('.get')).toBeHidden();
   await expect(hints(page)).toHaveCount(3);
-  expect((await hints(page).first().boundingBox()).height).toBe(30);
+  expect((await hints(page).first().boundingBox()).height).toBe(36);
   await hints(page).first().click();
   expect((await page.locator('#moves button').first().boundingBox()).height).toBe(22);
+  await expect(page.locator('#moves button img').first()).toBeVisible(); // рядом с ходом его фигура
+  expect(await page.locator('#moves button img').first().evaluate((i) => i.naturalWidth)).toBeGreaterThan(0);
 });
 
 test('разбор партии работает внутри расширения', async ({ page }) => {

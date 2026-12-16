@@ -6,13 +6,13 @@
 
 /* Подсказки и запись партии мельче: главное в узкой панели — доска */
 @media (max-width: 919px) {
-  .hints, .hints.top { min-height: 30px; border-radius: 10px; }
-  .hint { grid-template-columns: 14px auto auto; column-gap: 4px; height: 30px; }
+  .hints, .hints.top { min-height: 36px; border-radius: 10px; }
+  .hint { grid-template-columns: 14px minmax(0, 1fr); column-gap: 6px; height: 36px; }
+  .hint__level { font-size: 10px; line-height: 12px; }
   .hint__n { width: 14px; height: 14px; font-size: 9px; }
   .hint__san { font-size: 13px; line-height: 16px; }
   .hint__san.long { font-size: 12px; }
-  .hint .man { display: block; width: 16px; height: 16px; }
-  .moves .man { width: 16px; height: 16px; border-radius: 4px; }
+  .moves .man { width: 18px; height: 18px; border-radius: 4px; }
   .hint__score { font-size: 11px; line-height: 16px; }
 
   /* Всё, кроме доски с фигурами, на десятую меньше. Подсказки и запись партии уже уменьшены отдельно */
@@ -20,7 +20,7 @@
   .scale { width: 100%; }
 
   .moves { font-size: 12px; line-height: 16px; }
-  .moves li { grid-template-columns: 24px 1fr 1fr; }
+  .moves li { grid-template-columns: 24px calc(50% - 24px) 50%; }
   .moves li + li { border-top: 0; }
   .moves button { height: 22px; margin: 1px 0; padding: 0 6px; border-radius: 6px; }
   .moves em { width: 14px; height: 14px; }

@@ -32,6 +32,11 @@ test('партия помещается на экране и стоит по с�
   const board = await box(page, '#board');
   near(board.width, board.height, 'доска квадратная');
   const theme = await box(page, '#theme');
+  const [side, time] = [await box(page, '#side .pick'), await box(page, '#time .pick')];
+  near(side.left, time.left, 'переключатели слева');
+  near(side.right, time.right, 'переключатели справа');
+  const nav = await box(page, '#play .bar--nav');
+  near((await box(page, '#moves li:first-child button:last-child')).left, nav.left + nav.width / 2, 'колонка чёрных с середины');
   if (isPortrait(viewport)) {
     expect(board.width).toBeGreaterThan(viewport.width * 0.9);
     near(board.left, viewport.width - board.right, 'поля доски');
