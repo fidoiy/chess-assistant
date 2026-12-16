@@ -1,8 +1,9 @@
-import { Board, calm, pieceName, pieceUrl } from './board.js';
+import { Board, calm, pieceName, pieceUrl, slideTime } from './board.js';
 import { Engine } from './engine.js';
 import { Game, lineToSan } from './game.js';
 import { quickRating, ratingIcon, RATINGS, rateMove } from './rating.js';
 import { buildFen, castlingPossible, checkFen, cleanCastling, parseBoard, START_FEN } from './position.js';
+import { playSound } from './sound.js';
 import { formatScore, whiteScore, whiteShare } from './uci.js';
 
 const $ = (id) => document.getElementById(id);
@@ -81,12 +82,22 @@ function play(uci, dropped) {
   if (asking || !game.play(uci)) return;
   previous = null;
   played = game.last;
+  moveSound(dropped);
   positionChanged({ capture: true, dropped });
+}
+
+/** Стук в момент, когда фигура встаёт на клетку; донесённая мышью уже стоит. */
+function moveSound(dropped) {
+  const { san, from, to } = game.last;
+  const ride = dropped || calm.matches ? 0 : slideTime(from.charCodeAt(0) - to.charCodeAt(0), from[1] - to[1]);
+  playSound(san.includes('x') ? 'capture' : 'move', ride * .8);
 }
 
 function jump(n) {
   if (edit || asking || n === game.cursor || n < 0 || n > game.moves.length) return;
+  const forward = n === game.cursor + 1;
   game.goTo(n);
+  if (forward) moveSound();
   positionChanged();
 }
 
@@ -535,6 +546,12 @@ $('theme').onclick = () => {
   fade.ready.catch(() => {}); // прервана новым нажатием
   fade.finished.finally(() => { if (fading === fade) root.classList.remove('theming'); });
 };
+// Пока браузер снимает кадр для перехода, нажатие достаётся всей странице: возвращаем его переключателю.
+root.addEventListener('click', (e) => {
+  if (e.target !== root || !root.classList.contains('theming')) return;
+  const b = $('theme').getBoundingClientRect();
+  if (e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom) $('theme').click();
+});
 syncTheme();
 
 document.addEventListener('keydown', (e) => {

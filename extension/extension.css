@@ -1,0 +1,10 @@
+/* Отличия панели расширения от сайта */
+
+/* Расстановка позиции есть только на сайте */
+.bar--setup { display: none; }
+
+/* Кнопки стоят отдельно, а не одной полосой */
+.hints, .bar { gap: 6px; border-radius: 0; overflow: visible; }
+.hint, .bar button { border-radius: 10px; }
+.hint + .hint, .bar button + button { border-left: 0; }
+@media (max-width: 919px) { #play .bar--nav { margin-top: 16px; } }

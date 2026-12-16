@@ -1,20 +1,25 @@
 # Chess Assistant
 
-Set up any position or play a game, and Stockfish 18 shows the three best moves. The engine runs in your browser: no account, no paid API, and no internet connection needed once you have the files.
+Stockfish 18 shows the three best moves for any position. It runs in your browser: no account, no server.
 
-**Try it online:** https://fidoiy.github.io/chess-assistant/
+**Open the site:** https://fidoiy.github.io/chess-assistant/
 
-## Features
+## Chrome extension
 
-- **Three best moves** for the side to move, with evaluations. Each move is drawn on the board along the path the piece takes.
-- **Move ratings** from Brilliant to Blunder, including Book, Forced, Miss and Missed win.
-- **Position editor**: place pieces by tapping or dragging, or paste a FEN.
-- **Game history** with back, forward and restart. Your game is saved in the browser.
-- Light and dark themes, and a layout for phones.
+The same board in Chrome's side panel. It needs Chrome 116 or newer and works offline.
 
-## Getting started
+**[Download the extension (ZIP)](https://fidoiy.github.io/chess-assistant/chess-assistant-extension.zip)**
 
-You need [Node.js](https://nodejs.org) 18 or newer. There is nothing to install or build.
+1. Unzip the file into a folder you will keep. Chrome runs the extension from there.
+2. Open `chrome://extensions` and turn on **Developer mode** in the top right corner.
+3. Click **Load unpacked** and choose the unzipped folder, the one with `manifest.json` inside.
+4. Click the extension's icon or press `Alt+Shift+C`.
+
+To update, download the ZIP again, replace the files in the folder and click the reload button on the extension's card.
+
+## Run it yourself
+
+You need [Node.js](https://nodejs.org) 18 or newer.
 
 ```
 git clone https://github.com/fidoiy/chess-assistant.git
@@ -22,42 +27,16 @@ cd chess-assistant
 node server.mjs --open
 ```
 
-On Windows you can double-click a file instead:
+On Windows, double-click `start.bat`, or `start-phone.bat` to open the site from a phone on the same Wi-Fi.
 
-- `start.bat` starts the site and opens it in your browser.
-- `start-phone.bat` also prints an address you can open from a phone on the same Wi-Fi network. Windows may ask you to allow network access.
-
-The `public` folder is a static site, so you can also upload it to any static host.
-
-## Keyboard shortcuts
-
-| Key | Action |
-|---|---|
-| `1` `2` `3` | Play the suggested move |
-| `←` `→` | Step through the game |
-| `Home` | Go to the start |
-| `Tab`, arrow keys, `Enter` | Move around the board and play |
-
-## Tests
-
-`npm test` checks the rules, position validation, move ratings and the real Stockfish engine. It needs nothing but Node.js.
-
-`npm run test:e2e` opens the site in Chromium and WebKit (the Safari engine) at phone and desktop sizes, and checks play, the position editor, themes and layout. Install the test browsers once first:
-
-```
-npm install
-npx playwright install chromium webkit
-```
+- `npm run build:extension` builds the extension into `dist/extension`.
+- `npm test` checks the logic.
+- `npm run test:e2e` and `npm run test:extension` check the site and the extension in a browser. Run `npm install` and `npx playwright install chromium webkit` once first.
 
 ## Fair play
 
-This is a tool for analysis and training. Using an engine during a live game against another person breaks the rules of chess sites, unless your opponent has agreed to it.
+This is a tool for analysis and training. Using an engine in a live game against another person breaks the rules of chess sites.
 
 ## Licenses
 
-- [Stockfish.js](https://github.com/nmrugg/stockfish.js) 18.0.5: GPLv3, see `public/vendor/STOCKFISH-LICENSE.txt`
-- [chess.js](https://github.com/jhlywa/chess.js) 1.4.0: BSD-2-Clause, see `public/vendor/CHESSJS-LICENSE.txt`
-- Inter Tight font: SIL Open Font License, see `public/fonts/OFL.txt`
-- The chess pieces and rating icons were drawn for this project.
-
-If you redistribute the site, follow the terms of the GPL.
+[Stockfish.js](https://github.com/nmrugg/stockfish.js) is GPLv3, [chess.js](https://github.com/jhlywa/chess.js) is BSD-2-Clause, and the Inter Tight font is under the SIL Open Font License. The chess pieces and rating icons were drawn for this project. If you redistribute the site or the extension, follow the terms of the GPL.

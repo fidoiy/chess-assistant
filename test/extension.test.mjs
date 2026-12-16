@@ -1,0 +1,42 @@
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { access, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from '../tools/build-extension.mjs';
+
+const site = fileURLToPath(new URL('../public', import.meta.url));
+let dir;
+before(async () => { dir = await build(join(await mkdtemp(join(tmpdir(), 'chess-ext-')), 'extension')); });
+after(() => rm(join(dir, '..'), { recursive: true, force: true }));
+
+test('расширение: весь сайт внутри, файлы не изменены', async () => {
+  const files = (await readdir(site, { recursive: true, withFileTypes: true })).filter((f) => f.isFile())
+    .map((f) => join(f.parentPath ?? f.path, f.name).slice(site.length + 1));
+  assert.ok(files.length > 20);
+  for (const f of files) {
+    if (f === 'index.html') continue;
+    assert.ok((await readFile(join(site, f))).equals(await readFile(join(dir, f))), f);
+  }
+});
+
+test('расширение: на странице нет встроенных скриптов, вынесенные на месте', async () => {
+  const html = await readFile(join(dir, 'index.html'), 'utf8');
+  const tags = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
+  assert.equal(tags.length, 2);
+  for (const [, attrs, code] of tags) {
+    assert.equal(code, '');
+    await access(join(dir, attrs.match(/src="([^"]+)"/)[1]));
+  }
+  assert.doesNotMatch(html, /\son\w+=/);
+  assert.match(html, /href="style\.css">\s*<link rel="stylesheet" href="extension\.css">/); // после стилей сайта
+});
+
+test('расширение: файлы манифеста на месте, доступ к чужим страницам не запрашивается', async () => {
+  const m = JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8'));
+  for (const f of [m.side_panel.default_path, m.background.service_worker, ...Object.values(m.icons)]) await access(join(dir, f));
+  assert.deepEqual(m.permissions, ['sidePanel']);
+  assert.equal(m.host_permissions, undefined);
+  assert.equal(m.content_scripts, undefined);
+});

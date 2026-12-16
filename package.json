@@ -8,7 +8,9 @@
     "start": "node server.mjs",
     "lan": "node server.mjs --lan",
     "test": "node --test",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "build:extension": "node tools/build-extension.mjs",
+    "test:extension": "playwright test -c playwright.extension.config.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0"

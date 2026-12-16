@@ -7,6 +7,8 @@ export const pieceUrl = (code) => `url(pieces/${code}.svg)`;
 const EASE = 'cubic-bezier(.2, .7, .2, 1)';
 const SVG = 'http://www.w3.org/2000/svg';
 export const calm = matchMedia('(prefers-reduced-motion: reduce)');
+/** Сколько миллисекунд фигура едет на столько клеток. */
+export const slideTime = (files, ranks) => 220 + 28 * Math.hypot(files, ranks);
 // Чем ценнее побитая фигура, тем эффектнее разрушение: от тихой пешки до взрыва ферзя.
 // grid — мелкость осколков, speed — разлёт, shake — толчок доски (px), tempo — длительность (с).
 const MINOR = { grid: 6, speed: 0.85, dust: 26, waves: 1, shake: 2.5, sparks: 0, flash: 0, tempo: 0.85 };
@@ -253,7 +255,7 @@ export class Board {
       const d = [b[0] - a[0], b[1] - a[1]];
       if (before[sq]) hit = d;
       if (sq === dropped) return;
-      const duration = 220 + 28 * Math.hypot(...d);
+      const duration = slideTime(...d);
       if (before[sq] || !arrive) arrive = duration;
       els[sq].style.zIndex = 4;
       const a1 = els[sq].animate([{ transform: this.shift(from) }, { transform: this.shift(sq) }], { duration, easing: 'cubic-bezier(.45, 0, .15, 1)' });
