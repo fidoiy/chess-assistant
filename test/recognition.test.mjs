@@ -9,13 +9,25 @@ import { parseBoard } from '../public/js/position.js';
 import { build } from '../tools/build-extension.mjs';
 import '../extension/recognition/routes.js';
 
-test('синхронизация: анализ, студии и компьютер, но не партии с людьми', () => {
+test('синхронизация: страницы анализа, студии и компьютер имеют режим analysis', () => {
   const mode = globalThis.ChessRecognitionMode;
   for (const url of ['https://lichess.org/analysis', 'https://lichess.org/analysis/standard/x', 'https://lichess.org/study/abc/def',
-    'https://www.chess.com/analysis?tab=analysis', 'https://chess.com/analysis/game/live/1', 'https://www.chess.com/play/computer']) assert.equal(mode(url), 'analysis', url);
-  for (const url of ['https://lichess.org/', 'https://lichess.org/AbCdEfGh', 'https://lichess.org/AbCdEfGhIjKl', 'https://lichess.org/tv',
-    'https://www.chess.com/game/live/1', 'https://www.chess.com/game/1', 'https://www.chess.com/play/online', 'https://www.chess.com/game/daily/1',
-    'https://example.com/analysis', 'https://lichess.org.evil.com/analysis', '', undefined]) assert.equal(mode(url), null, String(url));
+    'https://www.chess.com/analysis?tab=analysis', 'https://chess.com/analysis/game/live/1', 'https://www.chess.com/play/computer',
+    'https://www.chess.com/game/computer/1']) assert.equal(mode(url), 'analysis', url);
+});
+
+test('синхронизация: страницы живых партий имеют отдельный режим live, а не analysis', () => {
+  const mode = globalThis.ChessRecognitionMode;
+  for (const url of ['https://lichess.org/AbCdEfGh', 'https://lichess.org/AbCdEfGhIjKl', 'https://lichess.org/AbCdEfGh/black',
+    'https://www.chess.com/game/live/1', 'https://www.chess.com/game/1', 'https://www.chess.com/play/online',
+    'https://www.chess.com/live/game/1']) assert.equal(mode(url), 'live', url);
+});
+
+test('синхронизация: неподдерживаемые страницы и посторонние домены отклоняются', () => {
+  const mode = globalThis.ChessRecognitionMode;
+  for (const url of ['https://lichess.org/', 'https://lichess.org/tv', 'https://lichess.org/training', 'https://lichess.org/practice',
+    'https://www.chess.com/game/daily/1', 'http://lichess.org/analysis', 'https://example.com/analysis',
+    'https://lichess.org.evil.com/analysis', '', undefined]) assert.equal(mode(url), null, String(url));
 });
 
 test('синхронизация: позиция по фигурам, записи ходов и FEN', async () => {
