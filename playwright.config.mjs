@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Отдельный порт: тесты не мешают сайту, запущенному через start.bat.
+// Отдельный порт: тесты не мешают сайту, запущенному на этом компьютере.
 const port = 5199;
 const phone = { ...devices['iPhone 14'] };
 const desktop = (name, width, height) => ({ ...devices[name], viewport: { width, height } });
