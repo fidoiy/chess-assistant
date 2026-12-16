@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -165,4 +166,28 @@ test('упущенная победа и упущенный шанс отлич�
   assert.equal(rate(0.7, 0.5, 0.5), 'miss', 'соперник ошибся, а мы не воспользовались');
   assert.equal(rate(0.7, 0.55, 0.69), 'mistake');
   assert.equal(rate(0.7, 0.5, 'unknown'), null);
+});
+
+test('позиции партии известны без её повторного проигрывания', () => {
+  const uci = ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5'];
+  const g = new Game(START_FEN, uci);
+  for (let cursor = uci.length; cursor >= 0; cursor--) {
+    g.goTo(cursor);
+    for (let n = 0; n <= cursor; n++) assert.equal(g.fenAt(n), new Game(START_FEN, uci.slice(0, n)).fen);
+    assert.equal(g.legalCount, g.chess.moves().length);
+    assert.equal(g.keyAt(cursor), `${START_FEN}|${uci.slice(0, cursor).join(' ')}`);
+  }
+  // Посчитанное о позиции не переживает ход.
+  assert.equal(g.status().over, false);
+  for (const m of ['f2f3', 'e7e5', 'g2g4', 'd8h4']) g.play(m);
+  assert.equal(g.status().title, 'Checkmate');
+  assert.equal(g.check.king, 'e1');
+  assert.equal(g.legal('e1').length, 0);
+  g.goTo(3);
+  assert.equal(g.check, null);
+});
+
+test('страница загружает все модули сразу', () => {
+  const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  for (const f of readdirSync(new URL('../public/js/', import.meta.url))) assert.ok(html.includes(`<link rel="modulepreload" href="js/${f}">`), f);
 });

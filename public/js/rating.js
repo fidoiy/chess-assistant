@@ -33,10 +33,20 @@ export const RATINGS = {
 
 export const ratingIcon = (r) => `<svg viewBox="0 0 24 24" aria-hidden="true">${r.icon}</svg>`;
 
-/** Оценки, которым движок не нужен: единственный ход и ход из книги дебютов. */
+const quick = new Map();
+/** Оценки, которым движок не нужен: единственный ход и ход из книги дебютов. Об одном ходе спрашивают много раз. */
 export function quickRating(fen, uci) {
+  const key = `${fen}|${uci}`;
+  if (!quick.has(key)) {
+    if (quick.size > 2000) quick.clear();
+    quick.set(key, findQuick(fen, uci));
+  }
+  return quick.get(key);
+}
+
+function findQuick(fen, uci) {
   const c = new Chess(fen);
-  if (c.moves().length === 1) return 'forced';
+  if (c.perft(1) === 1) return 'forced';
   c.move(splitUci(uci));
   return inBook(c.fen()) ? 'book' : null;
 }

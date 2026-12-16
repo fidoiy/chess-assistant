@@ -9,6 +9,22 @@
 <link rel="icon" href="pieces/bN.svg">
 <link rel="preload" href="fonts/inter-tight-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<!-- All modules at once: otherwise the browser finds them one level at a time. -->
+<link rel="modulepreload" href="vendor/chess.mjs">
+<link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="js/board.js">
+<link rel="modulepreload" href="js/book.js">
+<link rel="modulepreload" href="js/chess.js">
+<link rel="modulepreload" href="js/engine.js">
+<link rel="modulepreload" href="js/game.js">
+<link rel="modulepreload" href="js/import.js">
+<link rel="modulepreload" href="js/movelist.js">
+<link rel="modulepreload" href="js/position.js">
+<link rel="modulepreload" href="js/rating.js">
+<link rel="modulepreload" href="js/review.js">
+<link rel="modulepreload" href="js/reviewer.js">
+<link rel="modulepreload" href="js/sound.js">
+<link rel="modulepreload" href="js/uci.js">
 <script>
   try { document.documentElement.dataset.theme = localStorage.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } catch { document.documentElement.dataset.theme = 'light'; }
 </script>

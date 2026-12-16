@@ -1,8 +1,36 @@
 // Запись партии как на бланке: номер, ход белых, ход чёрных. Общая для игры и разбора.
 import { ratingIcon, RATINGS } from './rating.js';
 
+const drawn = new WeakMap(); // что уже нарисовано в каждом списке
+
+function mark(buttons, cursor) {
+  buttons.forEach((b, i) => {
+    if (i + 1 === cursor) b.setAttribute('aria-current', 'true');
+    else b.removeAttribute('aria-current');
+    b.classList.toggle('future', i + 1 > cursor);
+  });
+}
+
 export function drawMoveList(box, { start, moves, cursor, onJump }) {
+  // Сменился только текущий ход: список из сотни кнопок заново не строим.
+  const content = `${start}|${moves.map((m) => `${m.uci} ${m.rating || ''}`)}`;
+  if (drawn.get(box)?.content === content) mark(drawn.get(box).buttons, cursor);
+  else drawn.set(box, { content, buttons: build(box, { start, moves, cursor, onJump }) });
+
+  // К текущему ходу прокручиваем, только когда он сменился: оценка в фоне не должна сбивать прокрутку.
+  const key = `${start}|${moves.slice(0, cursor).map((m) => m.uci).join(' ')}`;
+  if (key === box.dataset.at) return;
+  box.dataset.at = key;
+  const cur = box.querySelector('[aria-current]');
+  if (!cur) box.scrollTop = 0;
+  else if (box.scrollHeight > box.clientHeight) {
+    box.scrollTop = cur.parentNode.offsetTop - box.firstChild.offsetTop - box.clientHeight / 2;
+  }
+}
+
+function build(box, { start, moves, cursor, onJump }) {
   const kept = box.scrollTop;
+  const buttons = [];
   box.textContent = '';
   let num = Number(start.split(' ')[5]);
   let row = null;
@@ -20,19 +48,12 @@ export function drawMoveList(box, { start, moves, cursor, onJump }) {
       b.title = r.label;
       b.insertAdjacentHTML('beforeend', `<em style="background:${r.color}">${ratingIcon(r)}</em>`);
     }
-    if (n === cursor) b.setAttribute('aria-current', 'true');
-    if (n > cursor) b.className = 'future';
     b.onclick = () => onJump(n);
     row.append(b);
+    buttons.push(b);
     if (m.color === 'b') num++;
   });
-  // К текущему ходу прокручиваем, только когда он сменился: оценка в фоне не должна сбивать прокрутку.
-  const key = `${start}|${moves.slice(0, cursor).map((m) => m.uci).join(' ')}`;
-  if (key === box.dataset.at) { box.scrollTop = kept; return; }
-  box.dataset.at = key;
-  const cur = box.querySelector('[aria-current]');
-  if (!cur) box.scrollTop = 0;
-  else if (box.scrollHeight > box.clientHeight) {
-    box.scrollTop = cur.parentNode.offsetTop - box.firstChild.offsetTop - box.clientHeight / 2;
-  }
+  mark(buttons, cursor);
+  box.scrollTop = kept;
+  return buttons;
 }

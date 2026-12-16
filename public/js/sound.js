@@ -1,13 +1,13 @@
 // Звуки ходов: записи удара по дереву, лицензия CC0 (см. sounds/LICENSE.txt).
 const KINDS = ['move', 'capture', 'castle', 'check', 'end'];
-const files = {}; // загружаются заранее, чтобы прозвучал уже первый ход
+const files = {}; // загружаются заранее, чтобы прозвучал уже первый ход, но не мешая движку
 const buffers = {};
 let ctx = null;
 
 // В расширении звука нет: панель открыта рядом с другими вкладками.
 if (globalThis.AudioContext && globalThis.location?.protocol !== 'chrome-extension:') {
   for (const k of KINDS) {
-    files[k] = fetch(new URL(`../sounds/${k}.wav`, import.meta.url)).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
+    files[k] = fetch(new URL(`../sounds/${k}.wav`, import.meta.url), { priority: 'low' }).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
   }
   for (const e of ['pointerdown', 'touchend', 'click', 'keydown']) document.addEventListener(e, wake, { capture: true, passive: true });
 }

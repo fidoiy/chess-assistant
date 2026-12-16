@@ -92,10 +92,22 @@ export const LINES = [
 
 const key = (fen) => fen.split(' ').slice(0, 3).join(' ');
 const positions = new Set();
-for (const line of LINES) {
+const unread = [...LINES];
+
+function readLine() {
   const c = new Chess();
-  for (const san of line.split(' ')) { c.move(san); positions.add(key(c.fen())); }
+  for (const san of unread.pop().split(' ')) { c.move(san); positions.add(key(c.fen())); }
+}
+
+/** Разбирает книгу понемногу, после того как страница показалась: сразу вся она задержала бы запуск на телефоне. */
+export function readBook() {
+  if (!unread.length) return;
+  readLine();
+  setTimeout(readBook, 30);
 }
 
 /** fen — позиция после хода. */
-export const inBook = (fen) => positions.has(key(fen));
+export function inBook(fen) {
+  while (unread.length) readLine();
+  return positions.has(key(fen));
+}

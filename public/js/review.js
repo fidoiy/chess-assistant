@@ -27,7 +27,7 @@ export class Review {
     this.spots = Array.from({ length: game.moves.length + 1 }, (_, i) => {
       game.goTo(i);
       const status = game.status();
-      const spot = { fen: game.fen, turn: game.turn, check: game.check, legal: game.legal().length, over: null };
+      const spot = { fen: game.fen, turn: game.turn, check: game.check, legal: game.legalCount, over: null };
       if (!status.over) return spot;
       const share = status.title === 'Checkmate' ? Number(spot.turn === 'b') : 0.5;
       return { ...spot, over: status, share, lines: [] };
@@ -46,7 +46,10 @@ export class Review {
     const s = this.spots[n];
     s.lines = raw.map((i) => {
       const score = whiteScore(i, s.turn);
-      return { uci: i.pv[0], score, share: whiteShare(score), san: lineToSan(s.fen, i.pv, 6) };
+      const line = { uci: i.pv[0], score, share: whiteShare(score) };
+      // Запись варианта нужна только при просмотре хода: во время анализа не тратим на неё время.
+      let san;
+      return Object.defineProperty(line, 'san', { get: () => (san ||= lineToSan(s.fen, i.pv, 6)) });
     });
     ({ share: s.share, score: s.score } = s.lines[0]);
     if (this.missing < 0) this.rate();

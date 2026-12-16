@@ -1,4 +1,5 @@
 import { Board, calm, pieceName, pieceUrl, slideTime } from './board.js';
+import { readBook } from './book.js';
 import { Engine } from './engine.js';
 import { Game, lineToSan } from './game.js';
 import { drawMoveList } from './movelist.js';
@@ -145,7 +146,7 @@ function think() {
   engine.analyze({
     fen: game.start,
     moves: game.uciMoves,
-    count: Math.min(HINTS, game.legal().length),
+    count: Math.min(HINTS, game.legalCount),
     movetime,
     onProgress: (depth) => { $('tagText').textContent = `Depth ${depth}…`; },
     onDone: (raw) => {
@@ -168,7 +169,7 @@ function think() {
 }
 
 /* ---------- Оценка сделанных ходов ---------- */
-const posKey = (n) => `${game.start}|${game.moves.slice(0, n).map((m) => m.uci).join(' ')}`;
+const posKey = (n) => game.keyAt(n);
 const overShare = (status) => (status.title === 'Checkmate' ? (game.turn === 'w' ? 0 : 1) : 0.5);
 
 function remember(pos, raw, turn) {
@@ -183,7 +184,7 @@ function rateKnown() {
   for (let i = game.cursor - 1; i >= 0; i--) {
     const m = game.moves[i];
     if (m.rating) continue;
-    const { fen } = new Game(game.start, game.moves.slice(0, i).map((x) => x.uci));
+    const { fen } = m;
     m.rating = quickRating(fen, m.uci);
     if (m.rating) continue;
     const before = evals.get(posKey(i));
@@ -210,10 +211,10 @@ function rateMoves() {
   drawMoves();
   drawBadge();
   if (missing === null) return;
-  const past = new Game(game.start, game.moves.slice(0, missing).map((x) => x.uci));
+  const past = new Game(game.fenAt(missing));
   const pos = posKey(missing);
   engine.analyze({
-    fen: past.start, moves: past.uciMoves, count: Math.min(HINTS, past.legal().length), movetime: 500,
+    fen: game.start, moves: game.moves.slice(0, missing).map((m) => m.uci), count: Math.min(HINTS, past.legalCount), movetime: 500,
     onProgress() {},
     onDone: (raw) => { remember(pos, raw, past.turn); rateMoves(); },
   });
@@ -270,7 +271,7 @@ function drawHints() {
     const score = formatScore(lines[0].score);
     setEval(whiteShare(lines[0].score), `Evaluation ${score}. Plus favors White, minus favors Black`);
   } else {
-    for (let i = 1; i <= Math.min(HINTS, game.legal().length); i++) {
+    for (let i = 1; i <= Math.min(HINTS, game.legalCount); i++) {
       box.insertAdjacentHTML('beforeend', `<div class="hint hint--wait n${i}"><span class="hint__n">${i}</span><b></b></div>`);
     }
   }
@@ -534,3 +535,4 @@ document.addEventListener('keydown', (e) => {
 
 think();
 draw();
+setTimeout(readBook, 500);
