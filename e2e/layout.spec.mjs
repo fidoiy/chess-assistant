@@ -35,7 +35,7 @@ test('партия помещается на экране и стоит по с�
   if (isPortrait(viewport)) {
     expect(board.width).toBeGreaterThan(viewport.width * 0.9);
     near(board.left, viewport.width - board.right, 'поля доски');
-    for (const s of ['#hints', '#play .bar--nav', '.bar--setup', '#eval']) {
+    for (const s of ['#hints', '#play .bar--nav', '#setup', '#eval']) {
       const b = await box(page, s);
       near(b.left, board.left, `${s} слева`);
       near(b.right, board.right, `${s} справа`);
@@ -50,7 +50,7 @@ test('партия помещается на экране и стоит по с�
   } else {
     near(theme.top, board.top, 'переключатель темы вровень с доской');
   }
-  if (isDesktop(viewport)) near((await box(page, '.bar--setup')).bottom, board.bottom, 'низ панели');
+  if (isDesktop(viewport)) near((await box(page, '#setup')).bottom, board.bottom, 'низ панели');
 });
 
 test('подсказки в одну строку, даже длинные ходы', async ({ page }) => {

@@ -55,6 +55,8 @@ test('загрузка: формат определяется сам', async () 
   for (const t of [fen, `https://www.chess.com/analysis?fen=${encodeURIComponent(fen)}`, `https://lichess.org/analysis/${fen.replaceAll(' ', '_')}`, `https://lichess.org/editor/${fen.replaceAll(' ', '_')}?color=white`]) assert.equal(readInput(t).fen, fen, t);
   assert.equal(readInput('[Event "1"]\n[White "Anna"]\n[Result "1-0"]\n\n1. e4 1-0\n\n[Event "2"]\n[White "Boris"]\n[Result "0-1"]\n\n1. d4 0-1').white, 'Anna');
   assert.match(readInput('https://lichess.org/embed/game/q7ZvsdUF?theme=auto').load, /q7ZvsdUF/);
+  for (const t of ['Смотри: https://lichess.org/q7ZvsdUF.', '<https://lichess.org/q7ZvsdUF>', 'Anna vs Boris\nlichess.org/q7ZvsdUF']) assert.match(readInput(t).load, /export\/q7ZvsdUF\?/, t);
+  assert.equal(moves('[Site "https://lichess.org/q7ZvsdUF"]\n[Result "1-0"]\n\n1. e4 1-0'), 'e2e4', 'ссылка в заголовке PGN — не ссылка');
   assert.equal(readInput('https://lichess.org/study/abcdefgh/ijklmnop').load, 'https://lichess.org/api/study/abcdefgh/ijklmnop.pgn');
   for (const [t, e] of [['https://example.com/x', /no game to open/], ['https://www.chess.com/game/live/1', /Share/], ['e2e4 e7e4', /e7e4 is not possible/], ['привет', /Could not read/], ['8/8/8/8/8/8/8/4K3 w - - 0 1', /black king/]]) assert.throws(() => readInput(t), e, t);
   assert.equal(moves('1. e4 { [%eval 0.2] } { Inaccuracy. } { [%clk 0:01] } e5 2. Nf3'), 'e2e4 e7e5 g1f3', 'несколько комментариев подряд');

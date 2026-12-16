@@ -2,7 +2,7 @@
 import { EnginePool } from './engine.js';
 import { calm, slideTime } from './board.js';
 import { loadGame, readInput } from './import.js';
-import { drawMoveList } from './movelist.js';
+import { drawMoveList, sanHtml } from './movelist.js';
 import { parseBoard } from './position.js';
 import { ratingIcon, RATINGS } from './rating.js';
 import { REPORT, Review } from './review.js';
@@ -34,10 +34,21 @@ export class Reviewer {
       else $('reviewStart').click();
     };
     $('source').oninput = () => this.recognize();
+    $('source').onkeydown = (e) => {
+      // Одна строка — ссылка или FEN: Enter сразу открывает. Shift + Enter — новая строка.
+      if (e.key !== 'Enter' || e.shiftKey || e.isComposing || $('source').value.includes('\n')) return;
+      e.preventDefault();
+      if (!$('reviewGo').disabled) this.load();
+    };
+    $('sourcePaste').onclick = () => ($('source').value ? this.fill('') : this.paste());
+    document.addEventListener('paste', (e) => { // Ctrl + V работает и мимо поля
+      if (!this.on || this.view !== 'load' || e.target === $('source')) return;
+      const text = e.clipboardData?.getData('text');
+      if (text) { e.preventDefault(); this.fill(text); }
+    });
     $('reviewSide').onchange = (e) => this.turn(e.target.value);
     $('reviewBack').onclick = () => this.back();
     $('reviewNext').onclick = () => this.go(this.at + 1);
-    $('reviewBest').onclick = () => { this.best = !this.best; this.draw(); };
     $('reviewRetry').onclick = () => this.resume();
     $('scrub').oninput = (e) => { if (this.view !== 'steps') this.show('steps'); this.go(Number(e.target.value)); };
   }
@@ -74,16 +85,8 @@ export class Reviewer {
     for (const i of $('reviewTools').querySelectorAll('input')) i.checked = i.value === view;
     $('graph').hidden = view === 'load';
     $('reviewMoves').hidden = view !== 'steps';
-    if (view === 'load') $('reviewTag').textContent = 'Any link, PGN, FEN or moves';
-    else {
-      const vs = document.createElement('span');
-      vs.textContent = ' vs ';
-      $('reviewTag').replaceChildren(review.white, vs, `${review.black}${review.result && `, ${review.result}`}`);
-    }
-    $('reviewTag').classList.toggle('names', view !== 'load');
     if (view === 'report') {
       this.at = review.moves.length;
-      this.best = false;
       this.drawReport();
     }
     this.draw();
@@ -93,7 +96,6 @@ export class Reviewer {
   /* ---------- Загрузка ---------- */
   ask() {
     this.pool.stop();
-    this.best = false;
     this.show('load');
     for (const i of $('reviewSide').querySelectorAll('input')) i.checked = i.value === this.side;
     this.recognize();
@@ -107,10 +109,26 @@ export class Reviewer {
     $('eval').classList.toggle('flip', side === 'b');
   }
 
+  fill(text) {
+    $('source').value = text;
+    this.recognize();
+    if (!text) $('source').focus({ preventScroll: true });
+  }
+
+  async paste() {
+    let text = '';
+    try { text = await navigator.clipboard.readText(); } catch { /* браузер не разрешил читать буфер */ }
+    if (this.view !== 'load') return;
+    if (text.trim()) { this.fill(text); return; }
+    $('source').focus({ preventScroll: true });
+    this.say('', '', 'Nothing to paste automatically. Copy the link, then paste it into the field.');
+  }
+
   /** Сразу говорит, что вставили, и называет кнопку по делу. Партию по ссылке открывает заранее. */
   recognize() {
     const text = $('source').value;
     clearTimeout(this.typing);
+    $('sourcePaste').textContent = text ? 'Clear' : 'Paste';
     let found = null;
     let error = '';
     try { found = readInput(text); } catch (e) { error = e.message; }
@@ -185,7 +203,6 @@ export class Reviewer {
     this.review = this.finished.get(key) || new Review(game);
     if (this.finished.size > 20) this.finished.clear();
     this.finished.set(key, this.review);
-    this.best = false;
     this.at = this.review.moves.length;
     this.resume();
   }
@@ -228,14 +245,11 @@ export class Reviewer {
     if (this.view !== 'steps' || n < 0 || n > this.review.moves.length) return;
     const forward = n === this.at + 1;
     this.at = n;
-    this.best = false;
     if (forward) this.knock();
     this.draw({ capture: forward });
   }
 
-  back() {
-    if (this.best) { this.best = false; this.draw(); } else this.go(this.at - 1);
-  }
+  back() { this.go(this.at - 1); }
 
   knock() {
     const m = this.review.moves[this.at - 1];
@@ -258,16 +272,15 @@ export class Reviewer {
   draw(motion = {}) {
     const { board, review, side } = this;
     if (!review) return;
-    const n = this.best ? this.at - 1 : this.at;
+    const n = this.at;
     const spot = review.spots[n];
     const last = review.moves[n - 1];
     board.render({
       pieces: parseBoard(spot.fen.split(' ')[0]), side, motion, last,
       check: spot.check?.king, attackers: spot.check?.attackers,
     });
-    const line = this.best && spot.lines[0];
-    board.arrows(line ? [{ from: line.uci.slice(0, 2), to: line.uci.slice(2, 4), rank: 0 }] : [], true);
-    const r = this.view === 'steps' && !this.best && last && RATINGS[last.rating];
+    board.arrows([]);
+    const r = this.view === 'steps' && last && RATINGS[last.rating];
     board.badge(r ? { sq: last.to, ...r, icon: ratingIcon(r) } : null);
     if (spot.share === undefined) this.setEval(0.5, 'Analyzing', side);
     else this.setEval(spot.share, `Evaluation ${review.scoreText(n)}`, side);
@@ -278,21 +291,13 @@ export class Reviewer {
   drawStep(n) {
     const { review, at } = this;
     const m = review.moves[at - 1];
-    const choice = at ? review.spots[at - 1].lines[0] : null;
     let said = { title: 'Starting position', text: 'Press Next to go through the game.' };
-    if (this.best) {
-      said = {
-        title: `${choice.san[0].san} is the best move`,
-        text: choice.san.map((s) => `${s.num} ${s.san}`.trim()).join(' '),
-      };
-    } else if (m) said = review.comment(at);
-    $('coachIcon').innerHTML = m ? badge(this.best ? 'best' : m.rating) : '';
-    $('coachTitle').textContent = said.title;
+    if (m) said = review.comment(at);
+    $('coachIcon').innerHTML = m ? badge(m.rating) : '';
+    if (m) $('coachTitle').innerHTML = sanHtml(m.san, m.color) + said.title.slice(m.san.length);
+    else $('coachTitle').textContent = said.title;
     $('coachText').textContent = said.text;
     $('coachScore').textContent = review.scoreText(n);
-    // Показывать лучший ход есть смысл, только если сыграли другой.
-    $('reviewBest').disabled = !m || ['book', 'forced'].includes(m.rating) || choice.uci === m.uci;
-    $('reviewBest').setAttribute('aria-pressed', this.best);
     $('reviewBack').disabled = at === 0;
     $('reviewNext').disabled = at === review.moves.length;
     drawMoveList($('reviewMoves'), { start: review.start, moves: review.moves, cursor: at, onJump: (i) => this.go(i) });

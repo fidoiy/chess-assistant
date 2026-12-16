@@ -1,8 +1,9 @@
 import { Board, calm, pieceName, pieceUrl, slideTime } from './board.js';
 import { readBook } from './book.js';
+import { coach, LEVELS } from './bot.js';
 import { Engine } from './engine.js';
 import { Game, lineToSan } from './game.js';
-import { drawMoveList } from './movelist.js';
+import { drawMoveList, sanHtml } from './movelist.js';
 import { quickRating, ratingIcon, RATINGS, rateMove } from './rating.js';
 import { Reviewer } from './reviewer.js';
 import { buildFen, castlingPossible, checkFen, cleanCastling, parseBoard, START_FEN } from './position.js';
@@ -19,7 +20,7 @@ let analysisEpoch = 0;
 const canAnalyze = () => !externalPlacement && !reviewer.on && !edit;
 const inExtension = !!globalThis.chrome?.runtime?.id;
 // В расширении ходы подсказываем только своей стороне; оценка позиции остаётся всегда.
-const canHint = () => canAnalyze() && (!inExtension || game.turn === side);
+const canHint = () => canAnalyze() && (bot ? bot.hinted && !botTurn() : !inExtension || game.turn === side);
 let deferredSync = null;
 
 /* ---------- Сохранение на этом устройстве ---------- */
@@ -34,8 +35,18 @@ function loadGame() {
   return new Game();
 }
 
+function loadBot() {
+  const s = store.get('bot');
+  if (inExtension || !s?.on) return null;
+  let parked = null;
+  try { if (s.parked) parked = new Game(s.parked.start, s.parked.moves, s.parked.cursor); } catch { /* повреждённые данные */ }
+  return { ...botTaste(s), hinted: false, parked };
+}
+const botTaste = (s) => ({ learn: s?.learn !== false, level: Object.hasOwn(LEVELS, s?.level) ? s.level : 'easy' });
+
 let game = loadGame();
 let side = store.get('side') === 'b' ? 'b' : 'w';
+let bot = loadBot(); // { learn, level, hinted, parked — партия, отложенная на время игры с ботом }; null — бота нет
 let movetime = [1000, 3000, 8000].includes(store.get('time')) ? store.get('time') : 1000;
 let selected = null;
 let lines = null;    // готовые подсказки для текущей позиции
@@ -50,7 +61,7 @@ let played = null;       // только что сделанный ход: ег�
 /* ---------- Доска ---------- */
 const canGrab = (sq) => !following && !reviewer?.on && (edit
   ? !!edit.pieces[sq]
-  : !asking && board.pieces[sq]?.[0] === game.turn && !game.status().over);
+  : !asking && !botTurn() && board.pieces[sq]?.[0] === game.turn && !game.status().over);
 
 const board = new Board($('board'), {
   grab: canGrab,
@@ -70,6 +81,7 @@ const reviewer = new Reviewer({
     // A position explicitly selected in Game Review is a local analysis position.
     deferredSync = null; following = false; externalSession = null; externalPlacement = null; manualState = null;
     previous = game.moves.length ? game : null; // прежнюю партию вернёт Restore
+    if (bot) { bot.on = false; saveBot(); bot = null; } // просили лучшие ходы, а не партию
     game = new Game(fen);
     side = view;
     store.set('side', side);
@@ -124,7 +136,9 @@ function moveSound(dropped) {
   playSound(soundOf(san, game.status().over), ride * .8);
 }
 
-function jump(n) {
+function jump(to) {
+  // С ботом останавливаемся там, где ходит игрок: иначе бот сразу пойдёт сам.
+  const n = bot && to >= 0 && to < game.moves.length && turnAt(to) !== side ? to + 1 : to;
   if (following || edit || asking || n === game.cursor || n < 0 || n > game.moves.length) return;
   const forward = n === game.cursor + 1;
   game.goTo(n);
@@ -134,8 +148,9 @@ function jump(n) {
 
 function positionChanged(motion) {
   selected = null;
+  if (bot) bot.hinted = false;
   if (!following) store.set('game', game.serialize());
-  rateKnown(); // restore classifications for synchronized as well as local moves
+  if (!practice()) rateKnown(); // restore classifications for synchronized as well as local moves
   think();
   draw(motion);
 }
@@ -154,24 +169,27 @@ function think() {
     return;
   }
 
-  const key = `${movetime}|${game.start}|${game.uciMoves.join(' ')}`;
+  if (practice()) { engine.cancel(); if (botTurn()) moveBot(); return; }
+
+  const time = bot ? 1000 : movetime; // с ботом не заставляем ждать
+  const key = `${time}|${game.start}|${game.uciMoves.join(' ')}`;
   if (cache.has(key)) {
     engine.cancel(); lines = cache.get(key);
     const rated = lines.map(l => ({uci:l.uci, share:whiteShare(l.score)}));
     if (rated.length) evals.set(posKey(game.cursor), {share:rated[0].share, lines:rated});
-    rateMoves(); return;
+    rateMoves(); if (botTurn()) moveBot(); return;
   }
 
   const { fen, turn } = game;
   const pos = posKey(game.cursor);
   $('play').classList.add('busy');
-  $('tagText').textContent = 'Analyzing';
+  setTag('Analyzing');
   engine.analyze({
     fen: game.start,
     moves: game.uciMoves,
     count: Math.min(HINTS, game.legalCount),
-    movetime,
-    onProgress: (depth) => { if (epoch === analysisEpoch && canAnalyze()) $('tagText').textContent = `Depth ${depth}…`; },
+    movetime: time,
+    onProgress: (depth) => { if (epoch === analysisEpoch && canAnalyze()) setTag(`Depth ${depth}…`); },
     onDone: (raw) => {
       if (epoch !== analysisEpoch || !canAnalyze() || game.fen !== fen || !raw.length) return;
       lines = raw.map((i) => ({
@@ -188,8 +206,97 @@ function think() {
       $('play').className = 'panel';
       drawHints();
       rateMoves();
+      if (botTurn()) moveBot();
     },
   });
+}
+
+/* ---------- Бот ---------- */
+const practice = () => !!bot && !bot.learn;
+const botTurn = () => !!bot && game.turn !== side;
+const turnAt = (n) => game.fenAt(n).split(' ')[1];
+/** Куда ведут Back и Forward. С ботом — на целый ход, к позиции, где снова ходит игрок; null — некуда. */
+function stepTo(dir) {
+  const total = game.moves.length;
+  let n = game.cursor + dir;
+  if (bot && n >= 0 && n < total && turnAt(n) !== side) n += dir;
+  return n < 0 || n > total ? null : n;
+}
+
+function saveBot() {
+  store.set('bot', { on: bot.on !== false, learn: bot.learn, level: bot.level, parked: bot.parked?.serialize() });
+}
+
+/** Кнопки уровней встают на место нижних кнопок; нажатие начинает партию. До её конца уровень не меняется. */
+let choosing = false;
+function choose(on) {
+  if (on && (bot || asking || following || edit || reviewer.on)) return;
+  choosing = on;
+  drawBot();
+  $(on ? 'botLevels' : 'setup').querySelector('button:not([hidden])').focus({ preventScroll: true });
+}
+
+function startBot(level) {
+  if (asking || following || edit || reviewer.on || bot) return;
+  const used = game.moves.length || game.start !== START_FEN;
+  bot = { ...botTaste(store.get('bot')), level, hinted: false, parked: used ? game : null };
+  game = new Game(game.start); // расставленную позицию тоже можно разыграть с ботом
+  previous = null;
+  saveBot();
+  positionChanged();
+}
+
+function stopBot() {
+  if (asking || !bot) return;
+  const { parked } = bot;
+  bot.on = false;
+  saveBot();
+  bot = null;
+  // Сыгранная партия остаётся на доске, прежнюю вернёт Restore.
+  if (game.moves.length) previous = parked;
+  else if (parked) game = parked;
+  positionChanged();
+}
+
+function moveBot() {
+  const epoch = analysisEpoch;
+  const began = performance.now();
+  engine.analyze({
+    fen: game.start, moves: game.uciMoves, count: 1, movetime: 1000, ...LEVELS[bot.level],
+    onProgress() {},
+    onDone: (_, uci) => setTimeout(() => {
+      if (epoch === analysisEpoch && canAnalyze() && botTurn()) play(uci);
+    }, Math.max(0, 500 - (performance.now() - began))), // мгновенный ответ сбивает с толку
+  });
+}
+
+function drawBot() {
+  $('setup').hidden = choosing;
+  $('botLevels').hidden = !choosing;
+  for (const id of ['bot', 'botHint', 'botStop']) $(id).hidden = !bot;
+  for (const id of ['playBot', 'edit']) $(id).hidden = !!bot;
+  $('time').parentNode.hidden = !!bot;
+  $('eval').classList.toggle('off', practice());
+  if (!bot) return;
+  for (const i of $('botMode').querySelectorAll('input')) i.checked = (i.value === 'learn') === bot.learn;
+  $('botModeName').textContent = `Bot: ${bot.level[0].toUpperCase()}${bot.level.slice(1)}`;
+  $('botCoach').hidden = !bot.learn;
+  $('botHint').disabled = !bot.learn || botTurn() || game.status().over;
+  $('botHint').setAttribute('aria-pressed', bot.hinted);
+  drawCoach();
+}
+
+/** Слова о последнем ходе игрока. */
+function drawCoach() {
+  if (!bot?.learn) return;
+  const n = game.last?.color === side ? game.cursor : game.cursor - 1;
+  const m = game.moves[n - 1]?.color === side ? game.moves[n - 1] : null;
+  const said = coach(m, m && evals.get(posKey(n - 1)));
+  const r = m && RATINGS[m.rating];
+  $('botIcon').innerHTML = r ? `<em style="background:${r.color}">${ratingIcon(r)}</em>` : '';
+  if (m) $('botTitle').innerHTML = sanHtml(m.san, m.color) + said.title.slice(m.san.length);
+  else $('botTitle').textContent = said.title;
+  $('botText').textContent = said.text;
 }
 
 /* ---------- Оценка сделанных ходов ---------- */
@@ -230,10 +337,11 @@ function rateKnown() {
 
 /** Обновляет значки, а недостающий анализ досчитывает в фоне. */
 function rateMoves() {
-  if (!canAnalyze()) return;
+  if (!canAnalyze() || practice()) return;
   const missing = rateKnown();
   drawMoves();
   drawBadge();
+  drawCoach();
   if (missing === null || missing < 0) return;
   const epoch = analysisEpoch;
   const past = new Game(game.fenAt(missing));
@@ -250,7 +358,7 @@ function rateMoves() {
 
 function drawBadge() {
   const m = game.last;
-  if (!m?.rating) { board.badge(null); return; }
+  if (!m?.rating || practice()) { board.badge(null); return; }
   board.badge({ sq: m.to, ...RATINGS[m.rating], icon: ratingIcon(RATINGS[m.rating]) }, m === played);
   if (m === played) played = null;
 }
@@ -284,12 +392,13 @@ function draw(motion = {}) {
     attackers: game.check?.attackers,
     targets: selected ? game.legal(selected).map((m) => m.to) : [],
   });
+  drawBot();
   drawHints();
   drawMoves();
   drawBadge();
   $('start').disabled = following || !game.canUndo;
-  $('undo').disabled = following || !game.canUndo;
-  $('redo').disabled = following || !game.canRedo;
+  $('undo').disabled = following || stepTo(-1) === null;
+  $('redo').disabled = following || stepTo(1) === null;
   $('restart').disabled = following || (!previous && !game.moves.length && game.start === START_FEN);
   $('restartText').textContent = previous ? 'Restore' : 'Restart';
 }
@@ -310,7 +419,7 @@ function drawHints() {
     $('tagText').textContent = 'Game over';
     setEval(overShare(status), status.note);
   } else if (lines?.length) {
-    $('tagText').textContent = `Depth ${lines[0].depth}`;
+    setTag(`Depth ${lines[0].depth}`);
     if (visible) visible.forEach((l, i) => box.append(hintCard(l, i)));
     if (visible && lines.length < HINTS) {
       notes.push(`Only ${lines.length === 1 ? 'one legal move' : 'two legal moves'} in this position`);
@@ -323,6 +432,7 @@ function drawHints() {
     }
   }
   if (!status.over && !lines?.length) {
+    if (bot) setTag('');
     const known = evals.get(posKey(game.cursor));
     if (known) setEval(known.share, 'Cached evaluation');
     // Keep the previous valid percentage during a brief recalculation.
@@ -333,6 +443,11 @@ function drawHints() {
   board.arrows(selected ? marks.filter((m) => m.from === selected) : marks, fresh && !selected, !!selected);
   $('note').hidden = !notes.length;
   $('note').textContent = notes.join('. ');
+}
+
+/** Строка состояния: с ботом важно, чья очередь, а не глубина анализа. */
+function setTag(text) {
+  $('tagText').textContent = bot ? (botTurn() ? 'Bot is thinking' : 'Your move') : text;
 }
 
 function setTitle(text) {
@@ -349,7 +464,7 @@ function hintCard(line, i) {
   b.className = `hint n${i + 1}`;
   b.setAttribute('aria-label', `Option ${i + 1}: ${first.san}, evaluation ${score}`);
   b.innerHTML = `<span class="hint__n">${i + 1}</span>`
-    + `<span class="hint__san${first.san.length > 5 ? ' long' : ''}">${first.san}</span>`
+    + `<span class="hint__san${first.san.length > 5 ? ' long' : ''}">${sanHtml(first.san, game.turn)}</span>`
     + `<span class="hint__score">${score}</span>`;
   b.onclick = () => play(line.uci);
   // Продолжение варианта показываем в строке статуса, чтобы не загромождать полоску.
@@ -508,8 +623,17 @@ $('openReview').onclick = () => {
   if (asking || edit || reviewer.on) return;
   selected = null;
   ++analysisEpoch; engine.cancel();
+  $('eval').classList.remove('off');
   reviewer.open(game.moves.length && (!externalPlacement || externalSession !== null) ? { start: game.start, moves: game.moves.map((m) => m.uci) } : null, side);
 };
+$('playBot').onclick = () => choose(true);
+$('botCancel').onclick = () => choose(false);
+for (const b of $('botLevels').querySelectorAll('[data-level]')) {
+  b.onclick = () => { startBot(b.dataset.level); choose(false); };
+}
+$('botStop').onclick = stopBot;
+$('botHint').onclick = () => { bot.hinted = !bot.hinted; selected = null; draw(); };
+$('botMode').onchange = (e) => { bot.learn = e.target.value === 'learn'; bot.hinted = false; saveBot(); think(); draw(); };
 $('edit').onclick = openEditor;
 $('cancel').onclick = closeEditor;
 $('erase').onclick = () => setTool('erase');
@@ -535,18 +659,20 @@ $('done').onclick = () => {
 
 /* ---------- Управление ---------- */
 $('start').onclick = () => jump(0);
-$('undo').onclick = () => jump(game.cursor - 1);
-$('redo').onclick = () => jump(game.cursor + 1);
+$('undo').onclick = () => jump(stepTo(-1) ?? game.cursor);
+$('redo').onclick = () => jump(stepTo(1) ?? game.cursor);
 $('restart').onclick = () => {
   if (asking || following) return;
-  [game, previous] = previous ? [previous, null] : [new Game(), game];
+  [game, previous] = previous ? [previous, null] : [new Game(bot ? game.start : START_FEN), game];
   positionChanged();
 };
 for (const i of $('side').querySelectorAll('input')) i.checked = i.value === side;
 $('side').onchange = (e) => {
   if (following) { for (const i of $('side').querySelectorAll('input')) i.checked = i.value === side; return; }
   if (reviewer.on) return;
-  side = e.target.value; store.set('side', side); think(); draw();
+  side = e.target.value; store.set('side', side);
+  if (bot) bot.hinted = false;
+  selected = null; think(); draw();
 };
 for (const i of $('time').querySelectorAll('input')) i.checked = Number(i.value) === movetime;
 $('time').onchange = (e) => { movetime = Number(e.target.value); store.set('time', movetime); if (!reviewer.on) { think(); draw(); } };
@@ -584,9 +710,10 @@ document.addEventListener('keydown', (e) => {
   if (following) return;
   if (edit || asking || e.target.closest('input')) return;
   if (e.key === 'Home') { e.preventDefault(); jump(0); }
-  else if (e.key === 'ArrowLeft') jump(game.cursor - 1);
-  else if (e.key === 'ArrowRight') jump(game.cursor + 1);
+  else if (e.key === 'ArrowLeft') $('undo').click();
+  else if (e.key === 'ArrowRight') $('redo').click();
   else if (['1', '2', '3'].includes(e.key) && shown?.[e.key - 1]) play(shown[e.key - 1].uci);
+  else if (e.key === 'Escape' && choosing) choose(false);
   else if (e.key === 'Escape' && selected) { selected = null; draw(); }
 });
 

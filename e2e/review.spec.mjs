@@ -23,7 +23,7 @@ async function fits(page) {
   })).toEqual([]);
 }
 
-test('разбор партии с доски: отчёт, ходы, лучший ход, возврат', async ({ page, hasTouch, viewport }) => {
+test('разбор партии с доски: отчёт, ходы, возврат', async ({ page, hasTouch, viewport }) => {
   await open(page, { moves: GAME });
   await settled(page);
   await page.locator('#openReview').click();
@@ -51,11 +51,8 @@ test('разбор партии с доски: отчёт, ходы, лучши�
   }
 
   const before = await place(page);
-  await page.locator('#reviewBest').click();
-  await expect(page.locator('#coachTitle')).toHaveText(/is the best move$/);
-  await expect(page.locator('.piece[data-sq="g8"]')).toHaveCount(1); // позиция до ошибки
-  expect(await place(page)).toBeCloseTo(before, 0);
   await page.locator('#reviewNext').click();
+  expect(await place(page)).toBeCloseTo(before, 0);
   await expect(page.locator('#coachText')).toHaveText('Checkmate. White wins.');
   await expect(page.locator('#reviewNext')).toBeDisabled();
 
@@ -171,7 +168,7 @@ test('одна и та же партия получает одну и ту же 
   expect(await review()).toBe(first);
 });
 
-/** Сетка: четыре колонки от края до края доски или панели, между блоками 12 px. */
+/** Сетка: четыре колонки от края до края доски или панели, между блоками 16 px, на низком телефоне 12. */
 test('разбор стоит по сетке на любой ширине', async ({ page, isMobile }) => {
   test.skip(isMobile, 'ширину меняем на компьютере');
   await open(page, { moves: GAME });
@@ -189,14 +186,15 @@ test('разбор стоит по сетке на любой ширине', asy
         const seen = (sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length);
         const r = (e) => e.getBoundingClientRect();
         const name = (e) => e.id || e.className;
-        const rows = seen('#review > :not(h1, .tag)').sort((a, b) => r(a).top - r(b).top);
+        const rows = seen('#review > :not(h1)').sort((a, b) => r(a).top - r(b).top);
         const [left, right] = [r(rows[0]).left, r(rows[0]).right];
         const col = (right - left) / 4;
+        const space = innerWidth <= 540 && innerHeight < 700 ? 12 : 16;
         const near = (a, b, what) => { if (Math.abs(a - b) > 1) out.push(`${what}: ${a.toFixed(1)} вместо ${b.toFixed(1)}`); };
         for (const e of rows) { near(r(e).left, left, `${name(e)} слева`); near(r(e).right, right, `${name(e)} справа`); }
-        rows.slice(1).forEach((e, i) => near(r(e).top - r(rows[i]).bottom, 12, `отступ ${name(rows[i])} / ${name(e)}`));
-        for (const [a, b] of [['.coach', '.bar--steps']]) if (seen(a)[0]) near(r(seen(b)[0]).top - r(seen(a)[0]).bottom, 12, `отступ ${a} / ${b}`);
-        if (seen('.bar--steps')[0]) [...seen('.bar--steps button')].forEach((e, i) => near(r(e).left, left + col * i, `${name(e)} в колонке ${i + 1}`));
+        rows.slice(1).forEach((e, i) => near(r(e).top - r(rows[i]).bottom, space, `отступ ${name(rows[i])} / ${name(e)}`));
+        for (const [a, b] of [['.coach', '.bar--steps']]) if (seen(a)[0]) near(r(seen(b)[0]).top - r(seen(a)[0]).bottom, space, `отступ ${a} / ${b}`);
+        if (seen('.bar--steps')[0]) [...seen('.bar--steps button')].forEach((e, i) => near(r(e).left, left + col * 2 * i, `${name(e)} в колонке ${i + 1}`));
         for (const tr of seen('#counts tr, .acc')) {
           near(r(tr.children[1]).left, left + col, 'столбец названий');
           near(r(tr.children[2]).left, left + col * 3, 'столбец чёрных');
@@ -233,4 +231,23 @@ test('редактор: рокировка одним ответом на сто
   await page.locator('#setKings').click(); // ладей нет — рокировать нельзя
   await expect(pick('Black', 'No')).toBeChecked();
   await expect(pick('Black', 'Yes')).toBeDisabled();
+});
+
+test('вставка: кнопка, ссылка внутри сообщения, Enter', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { readText: async () => 'Look at this game: https://lichess.org/q7ZvsdUF!' } }));
+  await page.route('https://lichess.org/**', (r) => r.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: {
+    status: 'mate', variant: 'standard', winner: 'black', moves: 'f3 e5 g4 Qh4#', players: { white: { user: { name: 'Anna' } }, black: { user: { name: 'Boris' } } },
+  } }));
+  await open(page);
+  await page.locator('#openReview').click();
+  await page.locator('#sourcePaste').click();
+  await expect(page.locator('#found')).toContainText('Anna vs Boris');
+  await expect(page.locator('#sourcePaste')).toHaveText('Clear');
+  await page.locator('#sourcePaste').click();
+  await expect(page.locator('#source')).toHaveValue('');
+  await expect(page.locator('#sourcePaste')).toHaveText('Paste');
+  await page.locator('#source').fill('lichess.org/q7ZvsdUF');
+  await expect(page.locator('#found')).toHaveClass('found ok');
+  await page.locator('#source').press('Enter');
+  await expect(page.locator('#review-report')).toBeVisible({ timeout: 40_000 });
 });

@@ -1,7 +1,8 @@
 /* Отличия панели расширения от сайта */
 
-/* Расстановка позиции и ссылка на расширение нужны только на сайте */
-#edit, .credit .get { display: none; }
+/* Бот, расстановка позиции и ссылка на расширение нужны только на сайте */
+#edit, #playBot, .credit .get { display: none; }
+#playBot ~ #openReview { border-left: 0; }
 
 /* Подсказки и запись партии мельче: главное в узкой панели — доска */
 @media (max-width: 919px) {
@@ -10,6 +11,8 @@
   .hint__n { width: 14px; height: 14px; font-size: 9px; }
   .hint__san { font-size: 13px; line-height: 16px; }
   .hint__san.long { font-size: 12px; }
+  .hint .man { display: block; width: 16px; height: 16px; }
+  .moves .man { width: 16px; height: 16px; border-radius: 4px; }
   .hint__score { font-size: 11px; line-height: 16px; }
 
   /* Всё, кроме доски с фигурами, на десятую меньше. Подсказки и запись партии уже уменьшены отдельно */

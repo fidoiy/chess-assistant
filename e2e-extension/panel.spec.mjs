@@ -83,6 +83,7 @@ test('тема запоминается и стоит до отрисовки', 
 
 test('расстановки позиции нет, подсказки и запись партии мелкие', async ({ page }) => {
   await expect(page.locator('#edit')).toBeHidden();
+  await expect(page.locator('#playBot')).toBeHidden(); // бот есть только на сайте
   await expect(page.locator('.get')).toBeHidden();
   await expect(hints(page)).toHaveCount(3);
   expect((await hints(page).first().boundingBox()).height).toBe(30);

@@ -1,0 +1,125 @@
+import { expect, hints, open, press, settled, square, test } from './helpers.mjs';
+
+test.describe.configure({ timeout: 60_000 });
+
+const play = async (page, level = 'Easy') => {
+  await page.locator('#playBot').click();
+  await page.locator('#botLevels').getByRole('button', { name: level }).click();
+};
+const start = async (page, options, level) => {
+  await open(page, options);
+  await settled(page);
+  await play(page, level);
+  await expect(page.locator('#tagText')).toHaveText('Your move');
+};
+const move = async (page, from, to, hasTouch) => {
+  await press(page, square(page, from), hasTouch);
+  await press(page, square(page, to), hasTouch);
+};
+const list = (page) => page.locator('#moves button');
+
+test('учёба: бот отвечает, ход объяснён, подсказка только по кнопке', async ({ page, hasTouch }) => {
+  await start(page);
+  await expect(page.locator('#botTitle')).toHaveText('Make your move');
+  await page.waitForTimeout(1500); // анализ закончен, но подсказок нет
+  await expect(page.locator('.hint')).toHaveCount(0);
+  await page.locator('#botHint').click();
+  await expect(hints(page)).toHaveCount(3);
+  await move(page, 'f2', 'f3', hasTouch);
+  await expect(list(page)).toHaveCount(2);
+  await expect(page.locator('#tagText')).toHaveText('Your move');
+  await expect(page.locator('#botTitle')).toHaveText(/^f3 is an? /);
+  await expect(page.locator('#botText')).toContainText('was stronger');
+  await expect(page.locator('.hint')).toHaveCount(0);
+
+  await page.locator('#undo').click(); // сразу к своему ходу, мимо ответа бота
+  await expect(page.locator('#title')).toHaveText('White moves');
+  await expect(page.locator('#undo')).toBeDisabled();
+  await move(page, 'e2', 'e4', hasTouch);
+  await expect(list(page)).toHaveCount(2);
+  await expect(list(page).first()).toHaveText('e4');
+});
+
+test('тренировка: ни подсказок, ни оценок', async ({ page, hasTouch }) => {
+  await start(page, {}, 'Hard');
+  await page.getByRole('radio', { name: 'Practice' }).check();
+  await expect(page.locator('#botCoach')).toBeHidden();
+  await expect(page.locator('#botHint')).toBeDisabled();
+  await expect(page.locator('#eval')).toHaveClass(/off/);
+  await move(page, 'e2', 'e4', hasTouch);
+  await expect(list(page)).toHaveCount(2);
+  await expect(page.locator('.hint, #moves em, .mark b:visible')).toHaveCount(0);
+  await page.reload();
+  await expect(list(page)).toHaveCount(2); // партия и режим сохранились
+  await expect(page.getByRole('radio', { name: 'Practice' })).toBeChecked();
+  await expect(page.locator('#botModeName')).toHaveText('Bot: Hard');
+});
+
+test('уровень выбирают кнопкой до партии, выбор можно отменить', async ({ page }) => {
+  await open(page, { moves: ['e2e4'] });
+  await settled(page);
+  await page.locator('#playBot').click();
+  await expect(page.locator('#botLevels button')).toHaveText(['Easy', 'Medium', 'Hard', 'Cancel']);
+  await page.locator('#botCancel').click();
+  await expect(page.locator('#bot')).toBeHidden();
+  await expect(list(page)).toHaveCount(1); // партия на месте
+  await play(page, 'Medium');
+  await expect(page.locator('#botModeName')).toHaveText('Bot: Medium');
+  await expect(page.locator('#botLevels')).toBeHidden(); // во время партии уровень не меняется
+  await expect(list(page)).toHaveCount(0);
+});
+
+test('за чёрных бот ходит первым', async ({ page }) => {
+  await start(page);
+  await page.locator('#side').getByRole('radio', { name: 'Black' }).check();
+  await expect(list(page)).toHaveCount(1);
+  await expect(page.locator('#title')).toHaveText('Black moves');
+  await expect(page.locator('#undo')).toBeDisabled();
+});
+
+test('прежняя партия не теряется', async ({ page, hasTouch }) => {
+  await start(page, { moves: ['d2d4', 'd7d5', 'c2c4'] });
+  await expect(list(page)).toHaveCount(0);
+  await page.locator('#botStop').click(); // не сыграли ни хода — сразу прежняя партия
+  await expect(list(page)).toHaveText(['d4', 'd5', 'c4']);
+  await play(page);
+  await move(page, 'e2', 'e4', hasTouch);
+  await expect(list(page)).toHaveCount(2);
+  await page.reload();
+  await page.locator('#botStop').click();
+  await expect(list(page).first()).toHaveText('e4');
+  await expect(hints(page)).toHaveCount(3);
+  await page.getByRole('button', { name: 'Restore' }).click();
+  await expect(list(page)).toHaveText(['d4', 'd5', 'c4']);
+});
+
+test('мат боту заканчивает партию', async ({ page, hasTouch }) => {
+  await start(page, { start: '7k/5Q2/6K1/8/8/8/8/8 w - - 0 1', moves: [] });
+  await move(page, 'f7', 'g7', hasTouch);
+  await expect(page.locator('#title')).toHaveText('Checkmate');
+  await expect(page.locator('#tagText')).toHaveText('Game over');
+  await page.waitForTimeout(800);
+  await expect(list(page)).toHaveCount(1);
+});
+
+test('панель бота стоит по сетке на любой ширине', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'ширину меняем на компьютере');
+  await start(page);
+  for (const [width, height] of [[320, 700], [375, 812], [768, 1024], [919, 900], [920, 700], [1280, 720], [1440, 900], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    await settled(page);
+    expect(await page.evaluate(() => {
+      const out = [];
+      const r = (s) => document.querySelector(s).getBoundingClientRect();
+      const nav = r('#play .bar--nav');
+      for (const s of ['#botMode', '#botCoach', '#setup', '#side']) {
+        if (Math.abs(r(s).left - nav.left) > 1 || Math.abs(r(s).right - nav.right) > 1) out.push(`${s} не по краям`);
+      }
+      for (const e of document.querySelectorAll('#play button, #play .pick span')) if (e.scrollWidth > e.clientWidth + 1) out.push(`${e.id || e.textContent} обрезан`);
+      if (Math.abs(r('#botTitle').left - r('#botText').left) > 1) out.push('заголовок не вровень с текстом');
+      if (document.documentElement.scrollWidth > innerWidth) out.push('страница шире экрана');
+      if (innerWidth >= 920 && r('#setup').bottom > r('#board').bottom + 1) out.push('панель ниже доски');
+      return out;
+    }), `${width}×${height}`).toEqual([]);
+  }
+});

@@ -46,8 +46,18 @@ for (const theme of ['light', 'dark']) {
   const site = await page(theme, 1180, 720);
   await site.addStyleTag({ content: '.credit { visibility: hidden; }' });
   const play = image(await site.screenshot());
-  await review(site);
-  const report = image(await site.screenshot());
+
+  // Учёба с ботом: слова тренера о ходе игрока.
+  const learn = await page(theme, 320, 760);
+  await learn.locator('#playBot').click();
+  await learn.locator('[data-level=easy]').click();
+  for (const sq of ['g2', 'g4']) {
+    const b = await learn.locator(`.sq[data-sq="${sq}"]`).boundingBox();
+    await learn.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+  }
+  await learn.locator('#botIcon em').waitFor({ timeout: 30_000 });
+  await still(learn);
+  const bot = image(await learn.locator('#bot').screenshot());
 
   const panel = await page(theme, 380, 760);
   await panel.addStyleTag({ url: 'data:text/css;base64,' + (await readFile(new URL('../extension/extension.css', import.meta.url))).toString('base64') });
@@ -61,11 +71,7 @@ for (const theme of ['light', 'dark']) {
   await width(320);
   await panel.locator('#scrub').fill('40');
   await still(panel);
-  const coach = await part('.coach');
-  await panel.locator('#reviewOther').click();
-  await panel.locator('.found.ok').waitFor();
-  await still(panel);
-  const load = await part('#found');
+  const coach = await part('#review .coach');
 
   const dark = theme === 'dark';
   const [bg, fg, dim, line] = dark ? ['#141414', '#f2f2f2', '#a5a5a5', '#2c2c2c'] : ['#e2e2dd', '#1b1b1b', '#5c5c58', '#d0d0ca'];
@@ -84,15 +90,14 @@ for (const theme of ['light', 'dark']) {
   await shoot(`<div id="art" style="position:relative;width:1280px;height:640px;overflow:hidden;border-radius:24px;background:${bg}">
     <div style="position:absolute;left:56px;top:56px;right:56px;display:flex;justify-content:space-between;align-items:end">
       <div style="font-size:52px;line-height:1.05;font-weight:500;letter-spacing:-.04em">Chess Assistant</div>
-      <div style="font-size:20px;line-height:1.35;color:${dim};text-align:right">Best moves and Game Review,<br>right in your browser</div>
+      <div style="font-size:20px;line-height:1.35;color:${dim};text-align:right">Best moves, Game Review and a bot,<br>right in your browser</div>
     </div>
     <img src="${play}" style="position:absolute;left:56px;top:152px;width:860px">
     <img src="${steps}" style="position:absolute;right:56px;top:152px;width:300px">
   </div>`, 'hero');
-  await shoot(`<div id="art" style="width:1280px;height:744px;overflow:hidden;border-radius:24px;background:${bg};padding:40px 56px 0"><img src="${report}" style="width:1168px"></div>`, 'review');
   await shoot(tile(moves), 'moves');
   await shoot(tile(coach), 'coach');
-  await shoot(tile(load), 'load');
+  await shoot(tile(bot), 'bot');
   await shoot(button('Open the site', true), 'open');
   await shoot(button('Download for Chrome'), 'download');
 }

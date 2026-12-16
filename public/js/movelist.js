@@ -1,6 +1,12 @@
 // Запись партии как на бланке: номер, ход белых, ход чёрных. Общая для игры и разбора.
 import { ratingIcon, RATINGS } from './rating.js';
 
+/** Ход вместе с фигурой, которая его сделала. */
+export function sanHtml(san, color) {
+  const piece = san.match(/^[KQRBN]/)?.[0] || (san[0] === 'O' ? 'K' : 'P');
+  return `<span class="san"><img class="man" src="pieces/${color}${piece}.svg" alt="">${san}</span>`;
+}
+
 const drawn = new WeakMap(); // что уже нарисовано в каждом списке
 
 function mark(buttons, cursor) {
@@ -42,7 +48,7 @@ function build(box, { start, moves, cursor, onJump }) {
     }
     const n = i + 1;
     const b = document.createElement('button');
-    b.textContent = m.san;
+    b.innerHTML = sanHtml(m.san, m.color);
     if (m.rating) {
       const r = RATINGS[m.rating];
       b.title = r.label;
