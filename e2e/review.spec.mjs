@@ -100,6 +100,11 @@ test('разбор по PGN за чёрных, ошибки понятны, па
 });
 
 test('отмена посреди анализа возвращает к игре', async ({ page }) => {
+  // Короткая партия считается быстрее, чем тест успевает нажать: движки разбора (только у них лимит узлов) не отвечают.
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (m) { if (!/^go .* nodes /.test(m)) post.call(this, m); };
+  });
   await open(page, { moves: GAME.slice(0, 6) });
   await page.locator('#openReview').click();
   await page.locator('#review-wait').getByRole('button', { name: 'Cancel' }).click();
@@ -121,6 +126,8 @@ test('FEN открывается на доске, прежняя партия в
 });
 
 test('ссылка Lichess: партия открывается сразу, анализ идёт вместе с ходами', async ({ page }) => {
+  // Один движок: с несколькими соседние позиции бывают готовы разом, и доска перескакивает через ход.
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'hardwareConcurrency', { get: () => 2 }));
   let asked = 0;
   await page.route('https://lichess.org/**', (r) => {
     asked += 1;

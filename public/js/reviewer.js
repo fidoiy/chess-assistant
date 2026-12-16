@@ -11,7 +11,7 @@ import { playSound, soundOf } from './sound.js';
 const $ = (id) => document.getElementById(id);
 const VIEWS = ['load', 'wait', 'report', 'steps'];
 const LINES = 2; // второй вариант нужен, чтобы узнать единственный сильный ход
-const LIMIT = { nodes: 60_000, movetime: 5000 }; // по узлам, а не по времени: оценки одинаковы на любом устройстве; больше узлов почти не уточняют, а телефон ждёт
+const LIMIT = { nodes: 100_000, movetime: 5000 }; // по узлам, а не по времени: оценки одинаковы на любом устройстве; больше узлов почти не уточняют, а телефон ждёт
 const DOTS = ['brilliant', 'great', 'mistake', 'miss', 'missedWin', 'blunder'];
 const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.5l3.7 3.7 7.3-8"/></svg>';
 const CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5v6.5M12 17v.1"/></svg>';
