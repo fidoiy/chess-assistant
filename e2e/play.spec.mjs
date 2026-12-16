@@ -1,0 +1,89 @@
+import { expect, hints, open, press, settled, square, test } from './helpers.mjs';
+
+test('движок показывает три хода и шансы в сумме 100%', async ({ page }) => {
+  await open(page);
+  await expect(hints(page)).toHaveCount(3);
+  await expect(page.locator('#tagText')).toHaveText(/^Depth \d+$/);
+  const [w, b] = await page.locator('#oddsW, #oddsB').allTextContents();
+  expect(w).toMatch(/^\d+%$/);
+  expect(parseInt(w, 10) + parseInt(b, 10)).toBe(100);
+});
+
+test('ход нажатием, назад, вперёд, новая партия', async ({ page, hasTouch }) => {
+  await open(page);
+  await settled(page);
+  await press(page, square(page, 'e2'), hasTouch);
+  await expect(square(page, 'e4')).toHaveAttribute('aria-label', /legal move/);
+  await press(page, square(page, 'e4'), hasTouch);
+  await expect(page.locator('#title')).toHaveText('Black moves');
+  await expect(page.locator('#moves button')).toHaveText(['e4']);
+
+  await page.locator('#undo').click();
+  await expect(page.locator('#title')).toHaveText('White moves');
+  await page.locator('#redo').click();
+  await expect(page.locator('#title')).toHaveText('Black moves');
+  await page.locator('#restart').click();
+  await expect(page.locator('#moves button')).toHaveCount(0);
+});
+
+test('нажатие на подсказку делает этот ход', async ({ page }) => {
+  await open(page);
+  const first = hints(page).first();
+  const san = await first.locator('.hint__san').textContent();
+  await first.click();
+  await expect(page.locator('#moves button').first()).toHaveText(san);
+});
+
+test('партия сохраняется после перезагрузки', async ({ page }) => {
+  await open(page, { moves: ['e2e4', 'e7e5', 'g1f3'] });
+  await expect(page.locator('#moves button')).toHaveText(['e4', 'e5', 'Nf3']);
+  await page.locator('#undo').click();
+  await page.reload();
+  await expect(page.locator('#title')).toHaveText('White moves');
+  await expect(page.locator('#moves button')).toHaveCount(3);
+});
+
+test('шах и мат видны в заголовке', async ({ page }) => {
+  await open(page, { moves: ['e2e4', 'e7e5', 'd1h5', 'a7a6', 'h5f7'] });
+  await expect(page.locator('#alert')).toBeVisible();
+  await open(page); // та же вкладка: сохранённая партия остаётся
+  await page.evaluate(() => localStorage.setItem('game', JSON.stringify({
+    start: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', moves: ['f2f3', 'e7e5', 'g2g4', 'd8h4'], cursor: 4,
+  })));
+  await page.reload();
+  await expect(page.locator('#title')).toHaveText('Checkmate');
+  await expect(page.locator('#note')).toHaveText('Black wins');
+  await expect(page.locator('#oddsB')).toHaveText('100%');
+});
+
+test('игра за чёрных переворачивает доску и шкалу', async ({ page }) => {
+  await open(page);
+  await settled(page);
+  await page.getByRole('radio', { name: 'Black' }).first().check();
+  await expect(page.locator('.sq').first()).toHaveAttribute('data-sq', 'h1');
+  await expect(page.locator('#eval')).toHaveClass(/flip/);
+});
+
+test('редактор: очистить, поставить фигуру, получить ходы', async ({ page, hasTouch }) => {
+  await open(page);
+  await page.locator('#edit').click();
+  await expect(page.locator('#editor h1')).toBeVisible();
+  await page.locator('#setKings').click();
+  await settled(page);
+  await press(page, page.locator('#palette [data-code="wQ"]'), hasTouch);
+  await press(page, square(page, 'd4'), hasTouch);
+  await expect(page.locator('#fen')).toHaveValue(/^4k3\/8\/8\/8\/3Q4\/8\/8\/4K3 w/);
+  await page.locator('#done').click();
+  await expect(page.locator('#play h1')).toBeVisible();
+  await expect(hints(page)).toHaveCount(3);
+});
+
+test('редактор: неверный FEN объясняется и не принимается', async ({ page }) => {
+  await open(page);
+  await page.locator('#edit').click();
+  await page.locator('.more summary').click();
+  await page.locator('#fen').fill('not a position');
+  await expect(page.locator('#error')).not.toBeEmpty();
+  await page.locator('#done').click();
+  await expect(page.locator('#editor h1')).toBeVisible();
+});

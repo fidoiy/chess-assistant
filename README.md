@@ -40,7 +40,14 @@ The `public` folder is a static site, so you can also upload it to any static ho
 
 ## Tests
 
-`npm test` checks the rules, position validation, move ratings and the real Stockfish engine.
+`npm test` checks the rules, position validation, move ratings and the real Stockfish engine. It needs nothing but Node.js.
+
+`npm run test:e2e` opens the site in Chromium and WebKit (the Safari engine) at phone and desktop sizes, and checks play, the position editor, themes and layout. Install the test browsers once first:
+
+```
+npm install
+npx playwright install chromium webkit
+```
 
 ## Fair play
 
