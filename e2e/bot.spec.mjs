@@ -42,7 +42,7 @@ test('учёба: бот отвечает, ход объяснён, подска
 
 test('тренировка: ни подсказок, ни оценок', async ({ page, hasTouch }) => {
   await start(page, {}, 'Hard');
-  await page.getByRole('radio', { name: 'Practice' }).check();
+  await page.getByRole('radio', { name: 'Play' }).check();
   await expect(page.locator('#botCoach')).toBeHidden();
   await expect(page.locator('#botHint')).toBeDisabled();
   await expect(page.locator('#eval')).toHaveClass(/off/);
@@ -51,7 +51,7 @@ test('тренировка: ни подсказок, ни оценок', async (
   await expect(page.locator('.hint, #moves em, .mark b:visible')).toHaveCount(0);
   await page.reload();
   await expect(list(page)).toHaveCount(2); // партия и режим сохранились
-  await expect(page.getByRole('radio', { name: 'Practice' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Play' })).toBeChecked();
   await expect(page.locator('#botModeName')).toHaveText('Bot: Hard');
 });
 

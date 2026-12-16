@@ -40,11 +40,10 @@ export class Reviewer {
       e.preventDefault();
       if (!$('reviewGo').disabled) this.load();
     };
-    $('sourcePaste').onclick = () => ($('source').value ? this.fill('') : this.paste());
     document.addEventListener('paste', (e) => { // Ctrl + V работает и мимо поля
       if (!this.on || this.view !== 'load' || e.target === $('source')) return;
       const text = e.clipboardData?.getData('text');
-      if (text) { e.preventDefault(); this.fill(text); }
+      if (text) { e.preventDefault(); $('source').value = text; this.recognize(); }
     });
     $('reviewSide').onchange = (e) => this.turn(e.target.value);
     $('reviewBack').onclick = () => this.back();
@@ -109,26 +108,10 @@ export class Reviewer {
     $('eval').classList.toggle('flip', side === 'b');
   }
 
-  fill(text) {
-    $('source').value = text;
-    this.recognize();
-    if (!text) $('source').focus({ preventScroll: true });
-  }
-
-  async paste() {
-    let text = '';
-    try { text = await navigator.clipboard.readText(); } catch { /* браузер не разрешил читать буфер */ }
-    if (this.view !== 'load') return;
-    if (text.trim()) { this.fill(text); return; }
-    $('source').focus({ preventScroll: true });
-    this.say('', '', 'Nothing to paste automatically. Copy the link, then paste it into the field.');
-  }
-
   /** Сразу говорит, что вставили, и называет кнопку по делу. Партию по ссылке открывает заранее. */
   recognize() {
     const text = $('source').value;
     clearTimeout(this.typing);
-    $('sourcePaste').textContent = text ? 'Clear' : 'Paste';
     let found = null;
     let error = '';
     try { found = readInput(text); } catch (e) { error = e.message; }
@@ -314,7 +297,7 @@ export class Reviewer {
       ? `M${known[0][0]} 40L${known.map((p) => p.join(' ')).join('L')}L${known.at(-1)[0]} 40Z` : '');
     for (const a of ['x1', 'x2']) svg.querySelector('.now').setAttribute(a, this.view === 'steps' || this.view === 'wait' ? x(at) : -1);
     $('graphDots').innerHTML = review.moves.map((m, i) => (DOTS.includes(m.rating)
-      ? `<i style="left:${x(i + 1)}%;top:${((1 - review.spots[i + 1].share) * 100).toFixed(1)}%;background:${RATINGS[m.rating].color}"></i>` : '')).join('');
+      ? `<i style="left:clamp(5px, ${x(i + 1)}%, 100% - 5px);top:${((1 - review.spots[i + 1].share) * 100).toFixed(1)}%;background:${RATINGS[m.rating].color}"></i>` : '')).join('');
     $('scrub').max = total;
     $('scrub').value = at;
     $('scrub').disabled = this.view === 'wait';

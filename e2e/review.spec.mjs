@@ -72,9 +72,13 @@ test('разбор партии с доски: отчёт, ходы, возвр�
   await expect(page.locator('#moves button')).toHaveCount(7);
 });
 
-test('разбор по PGN за чёрных, ошибки понятны, партия на доске цела', async ({ page }) => {
+test('разбор по PGN за чёрных, ошибки понятны, партия на доске цела', async ({ page, hasTouch }) => {
   await open(page);
+  await settled(page);
+  await press(page, square(page, 'g1'), hasTouch);
+  await expect(page.locator('.sq.to')).toHaveCount(2);
   await page.locator('#openReview').click();
+  await expect(page.locator('.sq.to, .sq.sel')).toHaveCount(0);
   await page.locator('#source').fill('1. e4 e5 2. Nf3 *');
   await expect(page.locator('#found')).toContainText('not finished');
   await expect(page.locator('#reviewGo')).toBeDisabled();
@@ -233,19 +237,18 @@ test('редактор: рокировка одним ответом на сто
   await expect(pick('Black', 'Yes')).toBeDisabled();
 });
 
-test('вставка: кнопка, ссылка внутри сообщения, Enter', async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { readText: async () => 'Look at this game: https://lichess.org/q7ZvsdUF!' } }));
+test('вставка: мимо поля, ссылка внутри сообщения, Enter', async ({ page }) => {
   await page.route('https://lichess.org/**', (r) => r.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: {
     status: 'mate', variant: 'standard', winner: 'black', moves: 'f3 e5 g4 Qh4#', players: { white: { user: { name: 'Anna' } }, black: { user: { name: 'Boris' } } },
   } }));
   await open(page);
   await page.locator('#openReview').click();
-  await page.locator('#sourcePaste').click();
+  await page.evaluate(() => { // Ctrl + V, когда курсор не в поле
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text', 'Look at this game: https://lichess.org/q7ZvsdUF!');
+    document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  });
   await expect(page.locator('#found')).toContainText('Anna vs Boris');
-  await expect(page.locator('#sourcePaste')).toHaveText('Clear');
-  await page.locator('#sourcePaste').click();
-  await expect(page.locator('#source')).toHaveValue('');
-  await expect(page.locator('#sourcePaste')).toHaveText('Paste');
   await page.locator('#source').fill('lichess.org/q7ZvsdUF');
   await expect(page.locator('#found')).toHaveClass('found ok');
   await page.locator('#source').press('Enter');

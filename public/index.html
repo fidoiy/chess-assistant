@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Chess: best next moves</title>
+<title>Chess Assistant</title>
 <meta name="description" content="A personal chess assistant: the three best moves for any position.">
 <meta name="theme-color" content="#f1f1ef">
 <link rel="icon" href="pieces/bN.svg">
@@ -68,7 +68,7 @@
         <span id="botModeName">Bot</span>
         <div class="pick">
           <label title="The bot explains your moves"><input type="radio" name="botMode" value="learn"><span>Learn</span></label>
-          <label title="A game without help"><input type="radio" name="botMode" value="practice"><span>Practice</span></label>
+          <label title="A game without help"><input type="radio" name="botMode" value="practice"><span>Play</span></label>
         </div>
       </div>
       <div class="coach" id="botCoach" aria-live="polite">
@@ -97,7 +97,7 @@
         </div>
       </div>
     </div>
-    <div class="bar bar--setup" id="setup"><button id="playBot">Play a bot</button><button id="botHint" aria-pressed="false" hidden>Hint</button><button id="openReview">Game Review</button><button id="edit">Set position</button><button id="botStop" hidden>Stop bot</button></div>
+    <div class="bar bar--setup" id="setup"><button id="playBot">Practice</button><button id="botHint" aria-pressed="false" hidden>Hint</button><button id="openReview">Game Review</button><button id="edit">Set position</button><button id="botStop" hidden>Stop</button></div>
     <div class="bar bar--setup" id="botLevels" role="group" aria-label="Bot level" hidden><button data-level="easy">Easy</button><button data-level="medium">Medium</button><button data-level="hard">Hard</button><button id="botCancel">Cancel</button></div>
   </section>
 
@@ -154,7 +154,7 @@
           <label><input type="radio" name="side" value="b"><span>Black</span></label>
         </div>
       </div>
-      <div class="source__head"><label for="source">Game or position</label><button type="button" id="sourcePaste">Paste</button></div>
+      <label for="source">Game or position</label>
       <textarea id="source" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Lichess link, PGN, FEN or moves" aria-describedby="found"></textarea>
       <div class="found" id="found" role="status"></div>
       <div class="bar bar--load">

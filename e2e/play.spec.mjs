@@ -3,6 +3,8 @@ import { expect, hints, open, press, settled, square, test } from './helpers.mjs
 test('движок показывает три хода и шансы в сумме 100%', async ({ page }) => {
   await open(page);
   await expect(hints(page)).toHaveCount(3);
+  await expect(page.locator('.hint__level')).toHaveText(['Excellent', 'Good', 'Norm']);
+  await expect(page.locator('#hints img')).toHaveCount(0); // фигуры только в записи партии
   await expect(page.locator('#tagText')).toHaveText(/^Depth \d+$/);
   const [w, b] = await page.locator('#oddsW, #oddsB').allTextContents();
   expect(w).toMatch(/^\d+%$/);
