@@ -21,19 +21,21 @@ test('смена темы плавная и не нагружает телефо
   await open(page);
   const seen = await page.evaluate(() => new Promise((done) => {
     const colors = new Set();
-    let fades = 0;
+    let fade = 0;
     const t0 = performance.now();
     document.getElementById('theme').click();
     (function tick() {
       colors.add(getComputedStyle(document.body).backgroundColor);
-      if (document.getAnimations().some((a) => a.effect.pseudoElement === '::view-transition-new(root)')) fades++;
-      if (performance.now() - t0 < 1000) requestAnimationFrame(tick);
-      else done({ colors: [...colors], fades });
+      const a = document.getAnimations().find((x) => x.effect.pseudoElement === '::view-transition-new(root)');
+      if (a) fade = a.effect.getTiming().duration;
+      if (performance.now() - t0 < 1500) requestAnimationFrame(tick);
+      else done({ colors: [...colors], fade });
     }());
   }));
   // Плавность даёт наложение снимков. Сами цвета меняются один раз: промежуточные оттенки
   // означают пересчёт стилей всей страницы в каждом кадре, от него iPhone замирает.
-  expect(seen.fades).toBeGreaterThan(2);
+  // Кадры не считаем: сервер GitHub без видеокарты рисует их один-два за переход.
+  expect(seen.fade).toBe(400);
   expect(seen.colors).toEqual([LIGHT, DARK]);
   await expect(page.locator('html')).not.toHaveClass(/theming/);
 });
