@@ -51,15 +51,31 @@ for (const theme of ['light', 'dark']) {
 
   const panel = await page(theme, 380, 760);
   await panel.addStyleTag({ url: 'data:text/css;base64,' + (await readFile(new URL('../extension/extension.css', import.meta.url))).toString('base64') });
+  const part = async (selector) => image(await panel.locator(selector).screenshot());
+  const width = (w) => panel.setViewportSize({ width: w, height: 760 }).then(() => still(panel)); // узкая панель: детали на плитках крупнее
+  await width(320);
+  const moves = await part('#hints');
+  await width(380);
   await review(panel, 39);
   const steps = image(await panel.screenshot());
+  await width(320);
+  await panel.locator('#scrub').fill('40');
+  await still(panel);
+  const coach = await part('.coach');
+  await panel.locator('#reviewOther').click();
+  await panel.locator('.found.ok').waitFor();
+  await still(panel);
+  const load = await part('#found');
 
   const dark = theme === 'dark';
   const [bg, fg, dim, line] = dark ? ['#141414', '#f2f2f2', '#a5a5a5', '#2c2c2c'] : ['#e2e2dd', '#1b1b1b', '#5c5c58', '#d0d0ca'];
   const frame = `@font-face { font-family: Inter; src: url(${font}); font-weight: 100 900; }
     * { margin: 0; box-sizing: border-box; } body { background: transparent; font-family: Inter; color: ${fg}; }
     img { display: block; border-radius: 14px; border: 1px solid ${line}; box-shadow: 0 18px 50px rgb(0 0 0 / ${dark ? 0.5 : 0.16}); }`;
-  const art = await (await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5 })).newPage();
+  const art = await (await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 })).newPage();
+  // Плитки под обложкой: деталь экрана по центру; кнопки — в цветах сайта.
+  const tile = (src) => `<div id="art" style="width:320px;height:150px;border-radius:16px;background:${dark ? '#262626' : '#f7f7f5'};border:1px solid ${dark ? '#3a3a3a' : line};display:grid;place-items:center"><img src="${src}" style="width:292px;border:0;border-radius:12px;box-shadow:0 8px 24px rgb(0 0 0 / ${dark ? 0.4 : 0.1})"></div>`;
+  const button = (text, main) => `<div id="art" style="display:inline-grid;place-items:center;height:48px;padding:0 28px;border-radius:24px;font-size:17px;font-weight:500;letter-spacing:-.01em;white-space:nowrap;${main ? `background:${fg};color:${dark ? '#0a0a0a' : '#fff'}` : `background:${dark ? '#2c2c2c' : bg}`}">${text}</div>`;
   const shoot = async (html, name) => {
     await art.setContent(`<style>${frame}</style>${html}`);
     await art.evaluate(() => Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode())]));
@@ -74,5 +90,10 @@ for (const theme of ['light', 'dark']) {
     <img src="${steps}" style="position:absolute;right:56px;top:152px;width:300px">
   </div>`, 'hero');
   await shoot(`<div id="art" style="width:1280px;height:744px;overflow:hidden;border-radius:24px;background:${bg};padding:40px 56px 0"><img src="${report}" style="width:1168px"></div>`, 'review');
+  await shoot(tile(moves), 'moves');
+  await shoot(tile(coach), 'coach');
+  await shoot(tile(load), 'load');
+  await shoot(button('Open the site', true), 'open');
+  await shoot(button('Download for Chrome'), 'download');
 }
 await browser.close();

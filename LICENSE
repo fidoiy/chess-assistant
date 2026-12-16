@@ -1,0 +1,48 @@
+Chess Assistant License
+
+Copyright (c) 2026 fidoiy (https://github.com/fidoiy). All rights reserved.
+
+"Chess Assistant" means the code, design, chess pieces, icons, images and
+texts made for this project. It does not include the third-party parts listed
+in section 3.
+
+1. What you may do
+
+   - Use the official site and the official Chrome extension, free of charge
+     where they are offered free of charge.
+   - Download and install the official extension for your own use.
+   - Read the source code in this repository.
+   - Do anything else the law or the GitHub Terms of Service allow you to do
+     without permission.
+
+2. What you may not do without written permission
+
+   - Copy, modify or publish Chess Assistant, in whole or in part.
+   - Run or host your own copy of it, except for the official extension
+     installed as described above.
+   - Sell it, rent it or include it in another product.
+   - Present it as your own work.
+
+3. Third-party parts
+
+   These parts belong to their authors and stay under their own licenses.
+   Nothing in this file limits the rights those licenses give you.
+
+   - Stockfish.js and Stockfish: GNU General Public License v3.
+     License: public/vendor/STOCKFISH-LICENSE.txt
+     Source:  https://github.com/nmrugg/stockfish.js
+   - chess.js: BSD 2-Clause.
+     License: public/vendor/CHESSJS-LICENSE.txt
+   - Inter Tight font: SIL Open Font License 1.1.
+     License: public/fonts/OFL.txt
+   - Sound recordings by Kenney: CC0 1.0.
+     Details: public/sounds/LICENSE.txt
+
+4. No warranty
+
+   Chess Assistant is provided "as is", without warranty of any kind. To the
+   extent the law allows, the author is not liable for any damage that comes
+   from using it.
+
+To ask for permission, open an issue:
+https://github.com/fidoiy/chess-assistant/issues

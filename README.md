@@ -3,23 +3,35 @@
   <img src="docs/hero-light.png" alt="Chess Assistant: the board with the three best moves, and Game Review in Chrome's side panel">
 </picture>
 
-<h3 align="center">
-  <a href="https://fidoiy.github.io/chess-assistant/">Open the site</a>
-  &nbsp;·&nbsp;
-  <a href="https://fidoiy.github.io/chess-assistant/chess-assistant-extension.zip">Download for Chrome</a>
-</h3>
+<p align="center">
+  <br>
+  <a href="https://fidoiy.github.io/chess-assistant/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/open-dark.png"><img src="docs/open-light.png" height="48" alt="Open the site"></picture></a>
+  &nbsp;
+  <a href="https://fidoiy.github.io/chess-assistant/chess-assistant-extension.zip"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/download-dark.png"><img src="docs/download-light.png" height="48" alt="Download for Chrome"></picture></a>
+</p>
 
-<p align="center">Stockfish 18 runs in your browser. No account, no server.</p>
+<p align="center">Stockfish 18 runs right in your browser. No account needed.</p>
 
-## What it does
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/moves-dark.png"><img src="docs/moves-light.png" alt="Three best moves with their evaluation"></picture>
+      <p><b>Three best moves</b><br>For any position, with the evaluation and each side's chance to win.</p>
+    </td>
+    <td width="33%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/coach-dark.png"><img src="docs/coach-light.png" alt="A move rated and explained"></picture>
+      <p><b>Every move explained</b><br>What was good, what was a mistake and which move was stronger.</p>
+    </td>
+    <td width="33%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/load-dark.png"><img src="docs/load-light.png" alt="A pasted game, ready for review"></picture>
+      <p><b>Paste any game</b><br>A Lichess link, PGN, FEN or a list of moves. From Chess.com, paste the PGN.</p>
+    </td>
+  </tr>
+</table>
 
-| | |
-|:--|:--|
-| **Three best moves** | For any position, with the evaluation and each side's chance to win. |
-| **Game Review** | Every move rated and explained, with accuracy for both sides and a graph of the game. |
-| **Reads any notation** | A Lichess game or study link, PGN, FEN or a plain list of moves. From Chess.com, paste the PGN. |
-| **Position setup** | Place the pieces yourself and get the best moves. On the site only. |
-| **Phone and desktop** | Light and dark themes. |
+## Game Review
+
+Accuracy for both players, a graph of the game and a count of the best moves, mistakes and blunders.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/review-dark.png">
@@ -28,7 +40,7 @@
 
 ## Install the Chrome extension
 
-The same board in Chrome's side panel, without sound. It needs Chrome 116 or newer and works offline, except for opening Lichess links.
+The same board in Chrome's side panel. It needs Chrome 116 or newer and works offline, except for opening Lichess links.
 
 1. **[Download the ZIP](https://fidoiy.github.io/chess-assistant/chess-assistant-extension.zip)** and unzip it into a folder you will keep. Chrome runs the extension from there.
 2. Open `chrome://extensions` and turn on **Developer mode** in the top right corner.
@@ -38,43 +50,11 @@ The same board in Chrome's side panel, without sound. It needs Chrome 116 or new
 > [!TIP]
 > To update, download the ZIP again, replace the files in the folder and click the reload button on the extension's card.
 
-## Fair play
-
 > [!IMPORTANT]
-> This is a tool for analysis and training. Using an engine in a live game against another person breaks the rules of chess sites.
+> Chess Assistant is for analysis and training. Using an engine in a live game against another person breaks the rules of chess sites.
 
-<details>
-<summary><b>Run it yourself</b></summary>
+## License
 
-<br>
+© 2026 fidoiy. All rights reserved. You are welcome to use the site and the extension. Copying, changing, hosting or selling the project needs permission: see [LICENSE](LICENSE).
 
-You need [Node.js](https://nodejs.org) 18 or newer.
-
-```
-git clone https://github.com/fidoiy/chess-assistant.git
-cd chess-assistant
-node server.mjs --open
-```
-
-On Windows, double-click `start.bat`, or `start-phone.bat` to open the site from a phone on the same Wi-Fi.
-
-| Command | What it does |
-|:--|:--|
-| `npm run build:extension` | Builds the extension into `dist/extension` |
-| `npm test` | Checks the logic |
-| `npm run test:e2e` | Checks the site in a browser |
-| `npm run test:extension` | Checks the extension in Chromium |
-| `node tools/readme-images.mjs` | Retakes the pictures on this page while the site is running |
-
-Before the browser checks and the pictures, run `npm install` and `npx playwright install chromium webkit` once.
-
-</details>
-
-<details>
-<summary><b>Licenses</b></summary>
-
-<br>
-
-[Stockfish.js](https://github.com/nmrugg/stockfish.js) is GPLv3, [chess.js](https://github.com/jhlywa/chess.js) is BSD-2-Clause, and the Inter Tight font is under the SIL Open Font License. The sounds are made from [Kenney's](https://www.kenney.nl) CC0 recordings. The chess pieces and rating icons were drawn for this project. If you redistribute the site or the extension, follow the terms of the GPL.
-
-</details>
+<sub>Third-party parts keep their own licenses: [Stockfish.js](https://github.com/nmrugg/stockfish.js) (GPLv3), [chess.js](https://github.com/jhlywa/chess.js) (BSD-2-Clause), Inter Tight (SIL Open Font License) and sounds by [Kenney](https://www.kenney.nl) (CC0).</sub>
