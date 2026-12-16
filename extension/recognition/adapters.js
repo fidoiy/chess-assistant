@@ -35,17 +35,17 @@
   return {pieces,orientation:black?'b':'w',history,fen:fen||null};
  }
  function readHistory(site){
-  const selectors=site==='chesscom'?['wc-simple-move-list .node.main-line-ply','wc-simple-move-list .node','vertical-move-list .node.main-line-ply','vertical-move-list .node']:['.analyse__moves move'];
+  const selectors=site==='chesscom'?['wc-simple-move-list .node.main-line-ply','wc-simple-move-list .node','vertical-move-list .node.main-line-ply','vertical-move-list .node']:['.analyse__moves move','dv2x aux8','app z7yx','l4x kwdb','.round__app .moves move'];
   for(const selector of selectors){
    const nodes=[...document.querySelectorAll(selector)]; if(!nodes.length||nodes.length>1200)continue;
    const moves=nodes.map(n=>{
     const raw=n.getAttribute('data-san')||n.querySelector('san,.node-highlight-content')?.textContent||n.textContent||'';
     const figurine=n.querySelector('[data-figurine]')?.getAttribute('data-figurine');
-    let san=raw.trim().replace(/^[0-9]+\.(?:\.\.)?\s*/,'').replace(/[!?]+$/,'').replace(/[♔♚]/g,'K').replace(/[♕♛]/g,'Q').replace(/[♖♜]/g,'R').replace(/[♗♝]/g,'B').replace(/[♘♞]/g,'N');
+    let san=raw.trim().replace(/\s*½\?\s*$/,'').replace(/^[0-9]+\.(?:\.\.)?\s*/,'').replace(/[!?]+$/,'').replace(/[♔♚]/g,'K').replace(/[♕♛]/g,'Q').replace(/[♖♜]/g,'R').replace(/[♗♝]/g,'B').replace(/[♘♞]/g,'N');
     if(figurine&&/^[KQRBN]$/i.test(figurine)&&!/^[KQRBN]/.test(san))san=figurine.toUpperCase()+san;
     return san;
-   });
-   if(moves.every(m=>/^(?:[KQRBN]?[a-h1-8]{0,2}x?[a-h][1-8](?:=?[QRBN])?|[O0]-[O0](?:-[O0])?)[+#]?$/.test(m)))return moves;
+   }).filter(m=>m!=='…'&&m!=='...');
+   if(moves.length&&moves.every(m=>/^(?:[KQRBN]?[a-h1-8]{0,2}x?[a-h][1-8](?:=?[QRBN])?|[O0]-[O0](?:-[O0])?)[+#]?$/.test(m)))return moves;
   }
   return [];
  }
