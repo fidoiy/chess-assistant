@@ -4,8 +4,8 @@ import { LineCollector, parseInfo } from './uci.js';
 const URL_ = new URL('../vendor/stockfish-18-lite-single.js', import.meta.url);
 
 export class Engine {
-  constructor({ onFail }) {
-    this.onFail = onFail;
+  constructor({ onFail, onReady, hash = 32 }) {
+    Object.assign(this, { onFail, onReady, hash });
     this.boot();
   }
 
@@ -58,11 +58,12 @@ export class Engine {
 
   read(line) {
     if (line === 'uciok') {
-      this.send('setoption name Hash value 32');
+      this.send(`setoption name Hash value ${this.hash}`);
       this.send('isready');
     } else if (line === 'readyok') {
       this.ready = true;
       this.run();
+      this.onReady?.();
     } else if (line.startsWith('info ') && this.job) {
       const info = parseInfo(line);
       if (info && this.job.lines.add(info) && !this.next && !this.job.cancelled) this.job.onProgress(info.depth);
@@ -76,5 +77,64 @@ export class Engine {
         else this.fail();
       }
     }
+  }
+}
+
+/**
+ * Несколько движков для разбора партии: позиции считаются одновременно на разных ядрах.
+ * Каждая позиция считается с чистой памятью (fresh), поэтому итог не зависит от числа движков.
+ */
+export class EnginePool {
+  constructor({ onFail }) {
+    this.onFail = onFail;
+    this.engines = [];
+    this.queue = [];
+  }
+
+  /** Запускает движки заранее, пока человек выбирает партию. */
+  start() {
+    if (this.engines.length) return;
+    // Одно ядро оставляем странице; на телефоне движков меньше, чтобы хватило памяти.
+    const most = matchMedia('(pointer: coarse)').matches ? 3 : 4;
+    const size = Math.max(1, Math.min(most, (navigator.hardwareConcurrency || 2) - 1));
+    this.engines = Array.from({ length: size }, () => {
+      const engine = new Engine({ hash: 16, onReady: () => this.feed(engine), onFail: () => this.lost(engine) });
+      return engine;
+    });
+  }
+
+  run(jobs) {
+    this.stop();
+    this.start();
+    this.queue = [...jobs];
+    for (const engine of this.engines) this.feed(engine);
+  }
+
+  feed(engine) {
+    if (!engine.ready || !this.queue.length) return;
+    const job = this.queue.shift();
+    engine.task = job;
+    engine.analyze({ ...job, fresh: true, onProgress() {}, onDone: (raw) => { engine.task = null; job.onDone(raw); this.feed(engine); } });
+  }
+
+  /** Движок не запустился или замолчал: его позицию досчитают остальные. */
+  lost(engine) {
+    this.engines = this.engines.filter((e) => e !== engine);
+    if (engine.task) this.queue.unshift(engine.task);
+    if (!this.engines.length) { this.queue = []; this.onFail(); return; }
+    const idle = this.engines.find((e) => !e.task);
+    if (idle) this.feed(idle);
+  }
+
+  stop() {
+    this.queue = [];
+    for (const engine of this.engines) { engine.task = null; engine.cancel(); }
+  }
+
+  /** Освобождает память. */
+  close() {
+    this.stop();
+    for (const engine of this.engines) { clearTimeout(engine.timer); engine.worker?.terminate(); }
+    this.engines = [];
   }
 }

@@ -1,4 +1,5 @@
 // Экран разбора партии: загрузка, анализ, отчёт и просмотр по ходам.
+import { EnginePool } from './engine.js';
 import { calm, slideTime } from './board.js';
 import { loadGame, readInput } from './import.js';
 import { drawMoveList } from './movelist.js';
@@ -10,7 +11,7 @@ import { playSound, soundOf } from './sound.js';
 const $ = (id) => document.getElementById(id);
 const VIEWS = ['load', 'wait', 'report', 'steps'];
 const LINES = 2; // второй вариант нужен, чтобы узнать единственный сильный ход
-const LIMIT = { nodes: 200_000, movetime: 5000 }; // по узлам, а не по времени: оценки одинаковы на быстром и на занятом компьютере
+const LIMIT = { nodes: 60_000, movetime: 5000 }; // по узлам, а не по времени: оценки одинаковы на любом устройстве; больше узлов почти не уточняют, а телефон ждёт
 const DOTS = ['brilliant', 'great', 'mistake', 'miss', 'missedWin', 'blunder'];
 const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.5l3.7 3.7 7.3-8"/></svg>';
 const CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5v6.5M12 17v.1"/></svg>';
@@ -18,8 +19,9 @@ const badge = (rating) => `<em style="background:${RATINGS[rating].color}">${rat
 
 export class Reviewer {
   /** setEval(share, label, side) рисует шкалу, onClose возвращает к игре, onPosition(fen, side) ставит позицию на доску. */
-  constructor({ board, engine, setEval, onClose, onPosition }) {
-    Object.assign(this, { board, engine, setEval, onClose, onPosition, on: false, view: null, review: null });
+  constructor({ board, setEval, onClose, onPosition }) {
+    Object.assign(this, { board, setEval, onClose, onPosition, on: false, view: null, review: null });
+    this.pool = new EnginePool({ onFail: () => this.fail() });
     this.finished = new Map(); // уже открытые партии: второй раз ждать анализа не нужно
 
     $('review-load').onsubmit = (e) => { e.preventDefault(); this.load(); };
@@ -36,7 +38,7 @@ export class Reviewer {
     $('reviewBack').onclick = () => this.back();
     $('reviewNext').onclick = () => this.go(this.at + 1);
     $('reviewBest').onclick = () => { this.best = !this.best; this.draw(); };
-    $('reviewRetry').onclick = () => this.analyze();
+    $('reviewRetry').onclick = () => this.resume();
     $('scrub').oninput = (e) => { if (this.view !== 'steps') this.show('steps'); this.go(Number(e.target.value)); };
   }
 
@@ -44,6 +46,7 @@ export class Reviewer {
   open(game, side) {
     this.on = true;
     this.side = side;
+    this.pool.start();
     $('play').hidden = true;
     $('hints').hidden = true;
     $('review').hidden = false;
@@ -56,7 +59,7 @@ export class Reviewer {
   close(then = this.onClose) {
     this.on = false;
     this.review = null;
-    this.engine.cancel();
+    this.pool.close();
     $('review').hidden = true;
     $('play').hidden = false;
     $('hints').hidden = false;
@@ -89,7 +92,7 @@ export class Reviewer {
 
   /* ---------- Загрузка ---------- */
   ask() {
-    this.engine.cancel();
+    this.pool.stop();
     this.best = false;
     this.show('load');
     for (const i of $('reviewSide').querySelectorAll('input')) i.checked = i.value === this.side;
@@ -189,33 +192,36 @@ export class Reviewer {
 
   resume() {
     if (this.review.missing < 0) { this.review.rate(); this.show('report'); return; }
-    this.at = Math.max(0, this.review.missing - 1);
+    const { review } = this;
+    this.at = Math.max(0, review.missing - 1);
     this.show('wait');
-    this.analyze();
+    $('reviewFail').hidden = true;
+    this.progress();
+    this.pool.run(review.todo.map((n) => {
+      const known = review.known(n);
+      return {
+        fen: review.start, moves: review.uci.slice(0, n), count: known ? 1 : Math.min(LINES, review.spots[n].legal), ...LIMIT,
+        onDone: (raw) => {
+          review.remember(n, raw);
+          if (this.on && this.review === review && this.view === 'wait') this.progress();
+        },
+      };
+    }));
   }
 
-  analyze() {
+  progress() {
     const { review } = this;
     const n = review.missing;
     const part = review.done / review.spots.length;
     $('reviewProgress').value = part;
     $('reviewCount').textContent = `${Math.round(part * 100)}%`;
-    $('reviewFail').hidden = true;
     if (n < 0) { this.show('report'); return; }
-    // Партия идёт на доске вместе со шкалой: показываем последнюю оценённую позицию.
+    // Партия идёт на доске вместе со шкалой: показываем последнюю позицию, до которой всё оценено.
     this.at = Math.max(0, n - 1);
     this.draw({ quick: true });
-    this.engine.analyze({
-      fen: review.start, moves: review.uci.slice(0, n), count: Math.min(LINES, review.spots[n].legal), ...LIMIT, fresh: n === 0,
-      onProgress() {},
-      onDone: (raw) => {
-        review.remember(n, raw);
-        if (this.on && this.review === review && this.view === 'wait') this.analyze();
-      },
-    });
   }
 
-  fail() { $('reviewFail').hidden = false; }
+  fail() { if (this.view === 'wait') $('reviewFail').hidden = false; }
 
   /* ---------- Просмотр ---------- */
   go(n) {

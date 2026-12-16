@@ -36,6 +36,10 @@ export class Review {
 
   /** Номер позиции, которую пора отдать движку; -1 — всё готово. */
   get missing() { return this.spots.findIndex((s) => s.share === undefined); }
+  /** Все позиции, которые ещё не посчитаны, по порядку партии. */
+  get todo() { return this.spots.flatMap((s, i) => (s.share === undefined ? [i] : [])); }
+  /** Оценка хода из позиции n не зависит от движка (книга или единственный ход): второй вариант не нужен. */
+  known(n) { const m = this.moves[n]; return !m || !!quickRating(this.spots[n].fen, m.uci); }
   get done() { return this.spots.filter((s) => s.share !== undefined).length; }
 
   remember(n, raw) {

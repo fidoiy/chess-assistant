@@ -50,7 +50,7 @@ const board = new Board($('board'), {
 
 const engine = new Engine({ onFail: showFailure });
 const reviewer = new Reviewer({
-  board, engine, setEval,
+  board, setEval,
   onClose: () => { think(); draw(); },
   onPosition: (fen, view) => {
     previous = game.moves.length ? game : null; // прежнюю партию вернёт Restore
@@ -331,7 +331,7 @@ function drawMoves() {
 
 function showFailure() {
   if (edit) return;
-  if (reviewer.on) { reviewer.fail(); return; }
+  if (reviewer.on) return; // у разбора свои движки, а этот перезапустится при возврате к игре
   lines = null;
   $('play').className = 'panel failed';
   $('tagText').textContent = 'Engine not responding';
