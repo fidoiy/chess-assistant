@@ -276,6 +276,8 @@ button.hint:active, .bar button:active:not(:disabled, [aria-pressed="true"]) { b
 /* Расширения есть только у Chrome на компьютере */
 .credit .get { display: none; margin-left: 12px; padding-left: 16px; border-left: 1px solid var(--line); }
 @media (hover: hover) and (pointer: fine) { .credit .get { display: inline; } }
+.credit .rights { margin-left: 12px; padding-left: 16px; border-left: 1px solid var(--line); font-size: inherit; font-weight: 400; }
+@media (max-width: 540px) { .credit { flex-wrap: wrap; } .credit .rights { flex-basis: 100%; margin: 0; padding: 0; border: 0; text-align: center; } }
 
 /* Редактор */
 .palette { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 8px; border-radius: 12px; background: var(--sq-light); margin-bottom: 12px; }

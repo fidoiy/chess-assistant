@@ -52,9 +52,6 @@ The panel follows the board of the open tab on Lichess analysis and study pages,
 > [!TIP]
 > To update, download the ZIP again, replace the files in the folder and click the reload button on the extension's card.
 
-> [!IMPORTANT]
-> Chess Assistant is for analysis and training. Using an engine in a live game against another person breaks the rules of chess sites.
-
 ## License
 
 © 2026 fidoiy. All rights reserved. You are welcome to use the site and the extension. Copying, changing, hosting or selling the project needs permission: see [LICENSE](LICENSE).
