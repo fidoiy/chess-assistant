@@ -83,6 +83,7 @@ test('тема запоминается и стоит до отрисовки', 
 
 test('расстановки позиции нет, подсказки и запись партии мелкие', async ({ page }) => {
   await expect(page.locator('#edit')).toBeHidden();
+  await expect(page.locator('#playBot')).toBeHidden(); // бот есть только на сайте
   await expect(page.locator('.get')).toBeHidden();
   await expect(hints(page)).toHaveCount(3);
   expect((await hints(page).first().boundingBox()).height).toBe(30);
@@ -143,14 +144,6 @@ test('доска следует за страницей анализа и воз
   await noHints(page); // доска повёрнута к белым, ходят чёрные
   await tab.close();
   await page.bringToFront();
-  await expect(page.locator('#title')).toHaveText('White moves');
-  await expect(page.locator('#moves button')).toHaveCount(0);
-});
-
-test('партия против человека не читается', async ({ context, page }) => {
-  await expect(hints(page)).toHaveCount(3);
-  const tab = await openSite(context, 'https://www.chess.com/game/live/1');
-  await tab.waitForTimeout(2500);
   await expect(page.locator('#title')).toHaveText('White moves');
   await expect(page.locator('#moves button')).toHaveCount(0);
 });

@@ -14,6 +14,7 @@
 <link rel="modulepreload" href="js/app.js">
 <link rel="modulepreload" href="js/board.js">
 <link rel="modulepreload" href="js/book.js">
+<link rel="modulepreload" href="js/bot.js">
 <link rel="modulepreload" href="js/chess.js">
 <link rel="modulepreload" href="js/engine.js">
 <link rel="modulepreload" href="js/game.js">
@@ -62,6 +63,21 @@
       </div>
     </div>
 
+    <div id="bot" hidden>
+      <div class="line" id="botMode" role="radiogroup" aria-labelledby="botModeName">
+        <span id="botModeName">Bot</span>
+        <div class="pick">
+          <label title="The bot explains your moves"><input type="radio" name="botMode" value="learn"><span>Learn</span></label>
+          <label title="A game without help"><input type="radio" name="botMode" value="practice"><span>Practice</span></label>
+        </div>
+      </div>
+      <div class="coach" id="botCoach" aria-live="polite">
+        <span id="botIcon"></span>
+        <b id="botTitle"></b>
+        <p id="botText"></p>
+      </div>
+    </div>
+
     <div class="bar bar--nav">
       <button id="start" title="Home key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6v12M17 6l-6 6 6 6"/></svg><span>Start</span></button>
       <button id="undo" title="Left arrow key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg><span>Back</span></button>
@@ -81,7 +97,8 @@
         </div>
       </div>
     </div>
-    <div class="bar bar--setup"><button id="openReview">Game Review</button><button id="edit">Set up position</button></div>
+    <div class="bar bar--setup" id="setup"><button id="playBot">Play a bot</button><button id="botHint" aria-pressed="false" hidden>Hint</button><button id="openReview">Game Review</button><button id="edit">Set position</button><button id="botStop" hidden>Stop bot</button></div>
+    <div class="bar bar--setup" id="botLevels" role="group" aria-label="Bot level" hidden><button data-level="easy">Easy</button><button data-level="medium">Medium</button><button data-level="hard">Hard</button><button id="botCancel">Cancel</button></div>
   </section>
 
   <section class="panel" id="editor" hidden>
@@ -128,7 +145,6 @@
 
   <section class="panel" id="review" hidden>
     <h1>Game Review</h1>
-    <p class="tag" id="reviewTag"></p>
 
     <form id="review-load" hidden>
       <div class="line" id="reviewSide" role="radiogroup" aria-labelledby="reviewSideName">
@@ -138,8 +154,8 @@
           <label><input type="radio" name="side" value="b"><span>Black</span></label>
         </div>
       </div>
-      <label for="source">Paste a game or a position</label>
-      <textarea id="source" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Lichess link, PGN, FEN or moves like 1. e4 e5" aria-describedby="found"></textarea>
+      <div class="source__head"><label for="source">Game or position</label><button type="button" id="sourcePaste">Paste</button></div>
+      <textarea id="source" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Lichess link, PGN, FEN or moves" aria-describedby="found"></textarea>
       <div class="found" id="found" role="status"></div>
       <div class="bar bar--load">
         <button type="button" id="reviewCancel">Cancel</button>
@@ -171,8 +187,7 @@
       </div>
       <div class="bar bar--steps">
         <button id="reviewBack" title="Left arrow key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg><span>Back</span></button>
-        <button id="reviewBest" aria-pressed="false">Best move</button>
-        <button class="main" id="reviewNext" title="Right arrow key"><span>Next move</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></button>
+        <button class="main" id="reviewNext" title="Right arrow key"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></button>
       </div>
     </div>
 
@@ -201,7 +216,7 @@
 <footer class="credit">
   <span>powered by <a href="https://t.me/oktamjonv" target="_blank" rel="noopener">asrorshef</a></span>
   <a class="get" href="https://fidoiy.github.io/chess-assistant/chess-assistant-extension.zip" download>download chrome extension</a>
-  <small class="rights">© 2026 fidoiy. All rights reserved.</small>
+  <small class="rights">All rights reserved</small>
 </footer>
 <noscript>The board and the engine need JavaScript.</noscript>
 <script type="module" src="js/app.js"></script>

@@ -88,12 +88,19 @@ function fromUci(text) {
 const tidy = (text) => text.replace(/\r/g, '').replace(/[♔♕♖♗♘♚♛♜♝♞]/g, (s) => 'KQRBNKQRBN'['♔♕♖♗♘♚♛♜♝♞'.indexOf(s)])
   .replace(/[♙♟]/g, '').replace(/\b0-0(-0)?\b/g, (_, long) => (long ? 'O-O-O' : 'O-O')).replace(/[“”]/g, '"').trim();
 
+/** Ссылка внутри сообщения («Посмотри партию: https://…») важнее слов вокруг. Запись партии со ссылкой в заголовке не трогаем. */
+function linkIn(text) {
+  if (/^\s*\[/.test(text) || /(^|\s)1\.\s*\S/.test(text)) return text;
+  const links = text.match(/(?:https?:\/\/)?(?:www\.)?(?:lichess\.org|chess\.com)\/[^\s<>"]+/gi);
+  return links ? links[0].replace(/[).,;:!?\]]+$/, '') : text;
+}
+
 /**
  * Что вставили. { load } — нужно скачать, { fen } — позиция, { moves… } — партия.
  * null — пусто; непонятный текст — ошибка с объяснением.
  */
 export function readInput(raw) {
-  const text = tidy(raw);
+  const text = linkIn(tidy(raw));
   if (!text) return null;
   if (/^(https?:\/\/|www\.|lichess\.org|chess\.com)\S+$/i.test(text)) {
     const id = lichessId(text);

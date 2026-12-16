@@ -6,7 +6,7 @@ import { formatScore, whiteScore, whiteShare } from './uci.js';
 /** Строки отчёта сверху вниз. Упущенная победа считается вместе с упущенными возможностями. */
 export const REPORT = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
 const FAULTS = ['inaccuracy', 'mistake', 'miss', 'missedWin', 'blunder'];
-const VERDICT = {
+export const VERDICT = {
   brilliant: 'is brilliant', great: 'is a great move', best: 'is the best move', excellent: 'is excellent', good: 'is a good move',
   book: 'is a book move', forced: 'is forced', inaccuracy: 'is an inaccuracy', miss: 'is a miss', missedWin: 'misses a win',
   mistake: 'is a mistake', blunder: 'is a blunder',

@@ -191,3 +191,13 @@ test('страница загружает все модули сразу', () =>
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   for (const f of readdirSync(new URL('../public/js/', import.meta.url))) assert.ok(html.includes(`<link rel="modulepreload" href="js/${f}">`), f);
 });
+
+test('бот: тренер называет ход сильнее и хвалит за лучший', async () => {
+  const { coach } = await import('../public/js/bot.js');
+  const move = { san: 'g4', uci: 'g2g4', fen: START_FEN, rating: 'mistake' };
+  const before = { lines: [{ uci: 'e2e4' }] };
+  assert.deepEqual(coach(move, before), { title: 'g4 is a mistake', text: 'e4 was stronger. Press Back to try again.' });
+  assert.equal(coach({ ...move, san: 'e4', uci: 'e2e4', rating: 'best' }, before).title, 'e4 is the best move');
+  assert.equal(coach({ ...move, rating: null }, before).text, 'Checking your move…');
+  assert.equal(coach(null).title, 'Make your move');
+});
