@@ -20,25 +20,15 @@
   color-scheme: dark;
 }
 
-/* Смена темы: браузер плавно ведёт сами переменные, поэтому вся страница меняет цвет одновременно.
-   Собственные переходы элементов на это время выключены, иначе они отстают от общего */
-@property --fg { syntax: "<color>"; inherits: true; initial-value: transparent; }
-@property --fg-72 { syntax: "<color>"; inherits: true; initial-value: transparent; }
-@property --fg-64 { syntax: "<color>"; inherits: true; initial-value: transparent; }
-@property --line { syntax: "<color>"; inherits: true; initial-value: transparent; }
-@property --soft { syntax: "<color>"; inherits: true; initial-value: transparent; }
-@property --soft-hover { syntax: "<color>"; inherits: true; initial-value: transparent; }
-@property --bg { syntax: "<color>"; inherits: true; initial-value: transparent; }
-@property --thumb { syntax: "<color>"; inherits: true; initial-value: transparent; }
-@property --on-fg { syntax: "<color>"; inherits: true; initial-value: transparent; }
-@property --fg-hover { syntax: "<color>"; inherits: true; initial-value: transparent; }
-@property --sq-light { syntax: "<color>"; inherits: true; initial-value: transparent; }
-@property --sq-dark { syntax: "<color>"; inherits: true; initial-value: transparent; }
-@property --danger { syntax: "<color>"; inherits: true; initial-value: transparent; }
-@property --on-danger { syntax: "<color>"; inherits: true; initial-value: transparent; }
-@property --focus { syntax: "<color>"; inherits: true; initial-value: transparent; }
-.theming { transition: .5s cubic-bezier(.4, 0, .2, 1); transition-property: --fg, --fg-72, --fg-64, --line, --soft, --soft-hover, --bg, --thumb, --on-fg, --fg-hover, --sq-light, --sq-dark, --danger, --on-danger, --focus; }
-.theming :not(.theme, .theme *, .eval i) { transition: none !important; }
+/* Смена темы: страница перекрашивается один раз, а плавность даёт наложение двух снимков на видеочипе.
+   Анимировать сами цвета нельзя: телефон пересчитывает стили всей страницы в каждом кадре и замирает.
+   Собственные переходы элементов на это время выключены, иначе они отстают от снимка */
+.theming *, .theming *::before, .theming *::after { transition: none !important; }
+::view-transition { pointer-events: none; }
+::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .4s; animation-timing-function: cubic-bezier(.4, 0, .2, 1); }
+.theming .theme i { view-transition-name: theme-thumb; }
+.theming .sun { view-transition-name: theme-sun; }
+.theming .moon { view-transition-name: theme-moon; }
 
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
@@ -56,9 +46,9 @@ button { cursor: pointer; }
 /* Переключатель темы: в правом верхнем углу панели, вровень с доской */
 .topbar { grid-area: 1 / 2; place-self: start end; z-index: 1; display: flex; align-items: center; height: 40px; margin-top: calc(var(--strip) + 8px); }
 .theme { position: relative; display: grid; grid-template-columns: 1fr 1fr; place-items: center; width: 80px; height: 40px; padding: 4px; border: 0; border-radius: 20px; background: var(--soft); color: var(--fg); }
-.theme::before { content: ""; position: absolute; inset: 4px 50% 4px 4px; border-radius: 16px; background: var(--thumb); box-shadow: 0 1px 3px rgb(0 0 0 / .16); transition: transform .5s cubic-bezier(.4, 0, .2, 1); }
-[data-theme="dark"] .theme::before { transform: translateX(100%); }
-.theme svg { position: relative; opacity: .6; transition: opacity .5s; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.theme i { position: absolute; inset: 4px 50% 4px 4px; border-radius: 16px; background: var(--thumb); box-shadow: 0 1px 3px rgb(0 0 0 / .16); }
+[data-theme="dark"] .theme i { transform: translateX(100%); }
+.theme svg { position: relative; opacity: .6; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 [data-theme="light"] .sun, [data-theme="dark"] .moon { opacity: 1; }
 
 .pill {
@@ -147,7 +137,7 @@ button { cursor: pointer; }
 .lines .under, .threat .under { display: none; }
 .focus .arrow:not(.on) .shared { opacity: 0; }
 .num circle { fill: var(--c); stroke: #fff; stroke-width: .025; }
-.arrow text { fill: #fff; font: 600 .21px "Inter Tight", sans-serif; text-anchor: middle; dominant-baseline: central; }
+.arrow text { fill: #fff; font: 600 .21px "Inter Tight", sans-serif; text-anchor: middle; }
 .n1 { --c: var(--m1); }
 .n2 { --c: var(--m2); }
 .n3 { --c: var(--m3); }
@@ -302,7 +292,7 @@ legend, .fen label { font-size: 14px; line-height: 20px; color: var(--fg-64); pa
   }
   .topbar { grid-area: auto; height: 48px; margin-top: 0; }
   .theme { width: 72px; height: 36px; padding: 3px; }
-  .theme::before { inset: 3px 50% 3px 3px; }
+  .theme i { inset: 3px 50% 3px 3px; }
 
   .boardwrap { grid-area: auto; grid-template: "eval" 20px "board" auto "bottom" auto / minmax(0, 1fr); gap: 8px; justify-items: center; }
   /* Шансы и шкала одной строкой: своя сторона слева */

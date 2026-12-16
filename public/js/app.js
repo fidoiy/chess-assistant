@@ -521,14 +521,19 @@ const syncTheme = () => {
   $('theme').setAttribute('aria-checked', root.dataset.theme === 'dark');
   document.querySelector('meta[name=theme-color]').content = root.dataset.theme === 'dark' ? '#0a0a0a' : '#f1f1ef';
 };
-let theming = 0;
+let fading = null;
 $('theme').onclick = () => {
-  root.classList.add('theming'); // плавный переход цветов, см. style.css
-  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
-  try { localStorage.theme = root.dataset.theme; } catch { /* приватный режим */ }
-  syncTheme();
-  clearTimeout(theming);
-  theming = setTimeout(() => root.classList.remove('theming'), 550);
+  const swap = () => {
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    try { localStorage.theme = root.dataset.theme; } catch { /* приватный режим */ }
+    syncTheme();
+  };
+  if (!document.startViewTransition || calm.matches) { swap(); return; }
+  root.classList.add('theming'); // см. style.css
+  const fade = document.startViewTransition(swap);
+  fading = fade;
+  fade.ready.catch(() => {}); // прервана новым нажатием
+  fade.finished.finally(() => { if (fading === fade) root.classList.remove('theming'); });
 };
 syncTheme();
 

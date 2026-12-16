@@ -573,7 +573,8 @@ export class Board {
     }
     const numbers = moves.map((m, k) => {
       const { cx, cy, mid } = badges[k];
-      return group(m, `<g class="num${mid ? ' mid' : ''}"><circle cx="${cx}" cy="${cy}" r=".17"/><text x="${cx}" y="${cy + 0.01}">${m.rank + 1}</text></g>`);
+      // Базовая линия сдвинута на половину высоты цифры: dominant-baseline на iPhone ставит цифру выше центра
+      return group(m, `<g class="num${mid ? ' mid' : ''}"><circle cx="${cx}" cy="${cy}" r=".17"/><text x="${cx}" y="${cy + 0.076}">${m.rank + 1}</text></g>`);
     });
     // Лучший ход рисуется последним, поверх остальных.
     this.lines.append(...lines.reverse());
