@@ -17,6 +17,9 @@ let externalPlacement = null;
 let manualState = null;
 let analysisEpoch = 0;
 const canAnalyze = () => !externalPlacement && !reviewer.on && !edit;
+const inExtension = !!globalThis.chrome?.runtime?.id;
+// В расширении ходы подсказываем только своей стороне; оценка позиции остаётся всегда.
+const canHint = () => canAnalyze() && (!inExtension || game.turn === side);
 let deferredSync = null;
 
 /* ---------- Сохранение на этом устройстве ---------- */
@@ -295,7 +298,7 @@ function drawHints() {
   const status = game.status();
   const notes = status.note ? [status.note] : [];
   const box = $('hints');
-  const visible = canAnalyze() ? lines : null;
+  const visible = canHint() ? lines : null;
   const fresh = visible !== shown;
   shown = visible;
   box.textContent = '';
@@ -314,7 +317,7 @@ function drawHints() {
     }
     const score = formatScore(lines[0].score);
     setEval(whiteShare(lines[0].score), `Evaluation ${score}. Plus favors White, minus favors Black`);
-  } else if (canAnalyze()) {
+  } else if (canHint()) {
     for (let i = 1; i <= Math.min(HINTS, game.legalCount); i++) {
       box.insertAdjacentHTML('beforeend', `<div class="hint hint--wait n${i}"><span class="hint__n">${i}</span><b></b></div>`);
     }
@@ -583,7 +586,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Home') { e.preventDefault(); jump(0); }
   else if (e.key === 'ArrowLeft') jump(game.cursor - 1);
   else if (e.key === 'ArrowRight') jump(game.cursor + 1);
-  else if (['1', '2', '3'].includes(e.key) && lines?.[e.key - 1]) play(lines[e.key - 1].uci);
+  else if (['1', '2', '3'].includes(e.key) && shown?.[e.key - 1]) play(shown[e.key - 1].uci);
   else if (e.key === 'Escape' && selected) { selected = null; draw(); }
 });
 
@@ -649,7 +652,7 @@ function dispatchSync(apply) {
   apply();
 }
 // Only the extension has this module; the site runs without it.
-if (globalThis.chrome?.runtime?.id) {
+if (inExtension) {
   import('../recognition/panel.js').then(({ connectRecognition }) => connectRecognition(
     (...args) => dispatchSync(() => applyPosition(...args)),
     (data) => dispatchSync(() => applyUnavailable(data)),

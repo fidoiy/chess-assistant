@@ -53,6 +53,27 @@ test('ходы, подсказки и сохранение партии', async 
   await expect(page.locator('#title')).toHaveText('Black moves');
 });
 
+// Анализ хода соперника закончен (глубина уже видна), но его ходы не показаны нигде.
+const noHints = async (page) => {
+  await expect(page.locator('#tagText')).toHaveText(/^Depth \d+$/);
+  await expect(page.locator('.hint')).toHaveCount(0);
+  await expect(page.locator('.board .arrow')).toHaveCount(0);
+};
+
+test('на ходу соперника подсказок нет', async ({ page }) => {
+  await expect(hints(page)).toHaveCount(3);
+  await expect(page.locator('.board .arrow')).not.toHaveCount(0);
+  await tap(page, 'e2');
+  await tap(page, 'e4');
+  await expect(page.locator('#title')).toHaveText('Black moves');
+  await expect(page.locator('.hint')).toHaveCount(0); // и пустых заготовок тоже
+  await noHints(page);
+  await page.keyboard.press('1'); // скрытую подсказку нельзя сыграть клавишей
+  await expect(page.locator('#moves button')).toHaveCount(1);
+  await page.locator('#side label', { hasText: 'Black' }).click();
+  await expect(hints(page)).toHaveCount(3);
+});
+
 test('тема запоминается и стоит до отрисовки', async ({ page }) => {
   await page.locator('#theme').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -119,7 +140,7 @@ test('доска следует за страницей анализа и воз
   const tab = await openSite(context, 'https://www.chess.com/analysis');
   await expect(page.locator('#title')).toHaveText('Black moves');
   await expect(page.locator('#moves button')).toHaveCount(1);
-  await expect(hints(page)).toHaveCount(3);
+  await noHints(page); // доска повёрнута к белым, ходят чёрные
   await tab.close();
   await page.bringToFront();
   await expect(page.locator('#title')).toHaveText('White moves');
