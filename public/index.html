@@ -38,6 +38,14 @@
     <h1 id="title" aria-live="polite">White moves</h1>
     <p class="note" id="note" role="status" hidden></p>
 
+    <div class="line" id="side" role="radiogroup" aria-labelledby="sideName">
+      <span id="sideName">I play</span>
+      <div class="pick">
+        <label><input type="radio" name="side" value="w"><span>White</span></label>
+        <label><input type="radio" name="side" value="b"><span>Black</span></label>
+      </div>
+    </div>
+
     <div class="bar bar--nav">
       <button id="start" title="Home key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6v12M17 6l-6 6 6 6"/></svg><span>Start</span></button>
       <button id="undo" title="Left arrow key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg><span>Back</span></button>
@@ -48,13 +56,6 @@
     <ol class="moves" id="moves" aria-label="Game moves"></ol>
 
     <div class="list">
-      <div class="line" id="side" role="radiogroup" aria-labelledby="sideName">
-        <span id="sideName">I play</span>
-        <div class="pick">
-          <label><input type="radio" name="side" value="w"><span>White</span></label>
-          <label><input type="radio" name="side" value="b"><span>Black</span></label>
-        </div>
-      </div>
       <div class="line" id="time" role="radiogroup" aria-labelledby="timeName">
         <span id="timeName">Thinking time</span>
         <div class="pick">
@@ -64,7 +65,7 @@
         </div>
       </div>
     </div>
-    <div class="bar bar--setup"><button id="edit">Set up position</button></div>
+    <div class="bar bar--setup"><button id="openReview">Game Review</button><button id="edit">Set up position</button></div>
   </section>
 
   <section class="panel" id="editor" hidden>
@@ -78,39 +79,112 @@
     <p class="help" id="help" aria-live="polite"></p>
     <div class="list">
       <div class="line" id="turn" role="radiogroup" aria-labelledby="turnName">
-        <span id="turnName">Who moves next?</span>
+        <span id="turnName"><i class="duo" aria-hidden="true"><img src="pieces/wP.svg" alt=""><img src="pieces/bP.svg" alt=""></i>Who moves next?</span>
         <div class="pick">
           <label><input type="radio" name="turn" value="w"><span>White</span></label>
           <label><input type="radio" name="turn" value="b"><span>Black</span></label>
         </div>
       </div>
     </div>
-    <details class="more">
-    <summary>More options</summary>
-    <fieldset class="checks" id="castling">
-      <legend>Castling still allowed</legend>
-      <div>
-        <label><input type="checkbox" value="K"><span>White O-O</span></label>
-        <label><input type="checkbox" value="Q"><span>White O-O-O</span></label>
-        <label><input type="checkbox" value="k"><span>Black O-O</span></label>
-        <label><input type="checkbox" value="q"><span>Black O-O-O</span></label>
+    <div id="castling">
+      <div class="line" role="radiogroup" aria-labelledby="castleName-w">
+        <span id="castleName-w"><i class="duo" aria-hidden="true"><img src="pieces/wK.svg" alt=""><img src="pieces/wR.svg" alt=""></i>White can castle</span>
+        <div class="pick">
+          <label><input type="radio" name="castle-w" value="yes"><span>Yes</span></label>
+          <label><input type="radio" name="castle-w" value="no"><span>No</span></label>
+        </div>
       </div>
-    </fieldset>
-    <div class="fen">
-      <label for="fen">Paste a position (FEN)</label>
-      <input id="fen" spellcheck="false" autocomplete="off" autocapitalize="off">
-      <button class="pill" id="copy">Copy</button>
+      <div class="line" role="radiogroup" aria-labelledby="castleName-b">
+        <span id="castleName-b"><i class="duo" aria-hidden="true"><img src="pieces/bK.svg" alt=""><img src="pieces/bR.svg" alt=""></i>Black can castle</span>
+        <div class="pick">
+          <label><input type="radio" name="castle-b" value="yes"><span>Yes</span></label>
+          <label><input type="radio" name="castle-b" value="no"><span>No</span></label>
+        </div>
+      </div>
+      <p class="tip">Choose No if the king or rook has already moved, even if it came back.</p>
     </div>
-    </details>
     <p class="error" id="error" role="alert"></p>
     <div class="row row--go">
       <button class="pill pill--main" id="done">Show best moves <span aria-hidden="true">→</span></button>
       <button class="pill" id="cancel">Cancel</button>
     </div>
   </section>
+
+  <section class="panel" id="review" hidden>
+    <h1>Game Review</h1>
+    <p class="tag" id="reviewTag"></p>
+
+    <form id="review-load" hidden>
+      <div class="line" id="reviewSide" role="radiogroup" aria-labelledby="reviewSideName">
+        <span id="reviewSideName">I played</span>
+        <div class="pick">
+          <label><input type="radio" name="side" value="w"><span>White</span></label>
+          <label><input type="radio" name="side" value="b"><span>Black</span></label>
+        </div>
+      </div>
+      <label for="source">Paste a game or a position</label>
+      <textarea id="source" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Lichess link, PGN, FEN or moves like 1. e4 e5" aria-describedby="found"></textarea>
+      <div class="found" id="found" role="status"></div>
+      <div class="bar bar--load">
+        <button type="button" id="reviewCancel">Cancel</button>
+        <button class="main" id="reviewGo">Review game</button>
+      </div>
+    </form>
+
+    <div id="review-wait" hidden>
+      <p class="wait"><span>Analyzing the game</span><b id="reviewCount">0%</b></p>
+      <progress id="reviewProgress" max="1" value="0" aria-label="Analysis progress"></progress>
+      <div class="error" id="reviewFail" role="alert" hidden>The engine stopped. <button class="pill" id="reviewRetry">Try again</button></div>
+      <div class="bar"><button data-review-close>Cancel</button></div>
+    </div>
+
+    <div class="tools" id="reviewTools" hidden>
+      <div class="pick" role="radiogroup" aria-label="Review view">
+        <label><input type="radio" name="view" value="report"><span>Summary</span></label>
+        <label><input type="radio" name="view" value="steps"><span>Moves</span></label>
+      </div>
+      <div class="bar"><button id="reviewOther">Load game</button><button data-review-close>Close</button></div>
+    </div>
+
+    <div id="review-steps" hidden>
+      <div class="coach" aria-live="polite">
+        <span id="coachIcon"></span>
+        <b id="coachTitle"></b>
+        <span class="coach__score" id="coachScore"></span>
+        <p id="coachText"></p>
+      </div>
+      <div class="bar bar--steps">
+        <button id="reviewBack" title="Left arrow key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg><span>Back</span></button>
+        <button id="reviewBest" aria-pressed="false">Best move</button>
+        <button class="main" id="reviewNext" title="Right arrow key"><span>Next move</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></button>
+      </div>
+    </div>
+
+    <figure class="graph" id="graph" hidden>
+      <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><line x1="0" x2="100" y1="20" y2="20"/><line class="now" y1="0" y2="40"/></svg>
+      <div id="graphDots" aria-hidden="true"></div>
+      <input type="range" id="scrub" min="0" step="1" aria-label="Position in the game">
+    </figure>
+
+    <div class="report" id="review-report" hidden>
+      <p id="headline"></p>
+      <div class="report__table">
+        <table>
+          <thead>
+            <tr><th scope="col" colspan="2" id="nameW"><div><i class="duo" aria-hidden="true"><img src="pieces/wK.svg" alt=""></i><span></span></div></th><th scope="col" colspan="2" id="nameB"><div><span></span><i class="duo" aria-hidden="true"><img src="pieces/bK.svg" alt=""></i></div></th></tr>
+            <tr class="acc"><td id="accW"></td><th scope="row" colspan="2">Accuracy</th><td id="accB"></td></tr>
+          </thead>
+          <tbody id="counts"></tbody>
+        </table>
+      </div>
+      <div class="bar"><button class="main" id="reviewStart">Go through the moves</button></div>
+    </div>
+    <ol class="moves" id="reviewMoves" aria-label="Reviewed moves" hidden></ol>
+  </section>
 </main>
 <footer class="credit">
   <span>powered by <a href="https://t.me/oktamjonv" target="_blank" rel="noopener">asrorshef</a></span>
+  <a class="get" href="https://fidoiy.github.io/chess-assistant/chess-assistant-extension.zip" download>download chrome extension</a>
 </footer>
 <noscript>The board and the engine need JavaScript.</noscript>
 <script type="module" src="js/app.js"></script>

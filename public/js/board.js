@@ -141,11 +141,13 @@ export class Board {
 
   /**
    * motion.dropped — клетка, куда фигуру донесли мышью (её не двигаем);
+   * motion.quick — быстрый показ партии, фигура успевает доехать до следующего хода;
    * motion.capture — сделан ход: побитая фигура рассыпается, а не просто исчезает.
    * check — клетка короля под шахом, attackers — клетки фигур, которые его объявили.
    */
   render({ pieces, side, last, check, attackers = [], selected, targets = [], motion = {} }) {
     const flipped = side !== this.side;
+    this.view = { pieces, last, check, attackers };
     if (flipped) { this.side = side; this.buildSquares(); }
     const before = this.pieces;
     this.pieces = { ...pieces };
@@ -173,11 +175,46 @@ export class Board {
     for (const [sq, code] of Object.entries(pieces)) this.layer.append((els[sq] = this.pieceAt(sq, code)));
     if (calm.matches) return;
     if (flipped) {
-      this.root.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 350, easing: EASE });
+      this.swap(before, pieces, els);
       return;
     }
     this.transition(before, pieces, els, motion);
     if (check && motion.capture) this.shudder(els[check], check);
+  }
+
+  /** Та же позиция с другой стороны. */
+  turn(side) { if (side !== this.side) this.render({ ...this.view, side }); }
+
+  /**
+   * Поворот доски: фигура меняется местами с такой же фигурой напротив, пара за парой.
+   * Одинаковые фигуры неотличимы, поэтому каждая едет на ближайшее место для своей: ладья прямо к ладье, а не через всю доску.
+   */
+  swap(before, pieces, els) {
+    const old = Object.entries(before).map(([sq, code]) => ({ code, at: this.xy(sq).map((v) => 7 - v) })); // где фигура стояла на экране
+    const ways = Object.keys(els).flatMap((sq) => old.filter((o) => o.code === pieces[sq]).map((o) => {
+      const [x, y] = this.xy(sq);
+      return { sq, o, far: Math.hypot(x - o.at[0], y - o.at[1]) };
+    })).sort((a, b) => a.far - b.far);
+    const from = new Map();
+    const taken = new Set();
+    for (const { sq, o } of ways) {
+      if (from.has(sq) || taken.has(o)) continue;
+      from.set(sq, o.at);
+      taken.add(o);
+    }
+    const turnOf = ([x, y]) => x * 4 + Math.min(y, 7 - y); // у фигур друг напротив друга очередь общая
+    const queue = [...new Set([...from.values()].map(turnOf))].sort((a, b) => a - b);
+    const step = Math.min(30, 300 / queue.length);
+    for (const [sq, el] of Object.entries(els)) {
+      const at = from.get(sq);
+      if (!at) { this.fade(el, sq, true); continue; }
+      el.style.zIndex = 4;
+      el.animate([{ transform: `translate(${at[0] * 100}%, ${at[1] * 100}%)` }, { transform: this.shift(sq) }], {
+        duration: 280, delay: queue.indexOf(turnOf(at)) * step, easing: 'cubic-bezier(.45, 0, .15, 1)', fill: 'backwards',
+      }).onfinish = () => { el.style.zIndex = ''; };
+    }
+    const late = { duration: 150, delay: queue.length * step + 130, fill: 'backwards' };
+    for (const el of [this.tiles, this.threat, this.lines, this.svg, this.mark, ...this.grid.querySelectorAll('span')]) el.animate([{ opacity: 0 }, {}], late);
   }
 
   /**
@@ -240,7 +277,7 @@ export class Board {
   }
 
   /** Сопоставляет старую и новую расстановку: что переехало, что появилось, что побито. */
-  transition(before, after, els, { dropped, capture }) {
+  transition(before, after, els, { dropped, capture, quick }) {
     const gone = Object.keys(before).filter((s) => before[s] !== after[s]);
     const came = Object.keys(after).filter((s) => before[s] !== after[s]);
     const take = (test) => {
@@ -255,7 +292,7 @@ export class Board {
       const d = [b[0] - a[0], b[1] - a[1]];
       if (before[sq]) hit = d;
       if (sq === dropped) return;
-      const duration = slideTime(...d);
+      const duration = quick ? 180 : slideTime(...d);
       if (before[sq] || !arrive) arrive = duration;
       els[sq].style.zIndex = 4;
       const a1 = els[sq].animate([{ transform: this.shift(from) }, { transform: this.shift(sq) }], { duration, easing: 'cubic-bezier(.45, 0, .15, 1)' });

@@ -1,9 +1,11 @@
 import { Board, calm, pieceName, pieceUrl, slideTime } from './board.js';
 import { Engine } from './engine.js';
 import { Game, lineToSan } from './game.js';
+import { drawMoveList } from './movelist.js';
 import { quickRating, ratingIcon, RATINGS, rateMove } from './rating.js';
+import { Reviewer } from './reviewer.js';
 import { buildFen, castlingPossible, checkFen, cleanCastling, parseBoard, START_FEN } from './position.js';
-import { playSound } from './sound.js';
+import { playSound, soundOf } from './sound.js';
 import { formatScore, whiteScore, whiteShare } from './uci.js';
 
 const $ = (id) => document.getElementById(id);
@@ -26,28 +28,40 @@ let side = store.get('side') === 'b' ? 'b' : 'w';
 let movetime = [1000, 3000, 8000].includes(store.get('time')) ? store.get('time') : 1000;
 let selected = null;
 let lines = null;    // готовые подсказки для текущей позиции
-let edit = null;     // { pieces, turn, castling, tool, initial, pasted } в режиме расстановки
+let edit = null;     // { pieces, turn, castling, tool, initial } в режиме расстановки
 let asking = false;  // открыт выбор фигуры для превращения
 let previous = null; // партия до нажатия «Restart»
-let scrolledTo = null; // позиция, к которой прокручен список ходов
 let shown = null;    // подсказки, которые уже появились на экране
 const cache = new Map();
 const evals = new Map(); // анализ каждой встреченной позиции: по нему оцениваются сделанные ходы
 let played = null;       // только что сделанный ход: его оценка появляется с подписью
 
 /* ---------- Доска ---------- */
-const canGrab = (sq) => (edit
+const canGrab = (sq) => !reviewer?.on && (edit
   ? !!edit.pieces[sq]
   : !asking && board.pieces[sq]?.[0] === game.turn && !game.status().over);
 
 const board = new Board($('board'), {
   grab: canGrab,
   lift: (sq) => { if (!edit) { selected = sq; draw(); } },
-  tap: (sq) => (edit ? tapEdit(sq) : tapPlay(sq)),
+  tap: (sq) => { if (!reviewer.on) (edit ? tapEdit : tapPlay)(sq); },
   drop: (from, to, code) => (edit ? dropEdit(from, to, code, to) : dropPlay(from, to)),
 });
 
 const engine = new Engine({ onFail: showFailure });
+const reviewer = new Reviewer({
+  board, engine, setEval,
+  onClose: () => { think(); draw(); },
+  onPosition: (fen, view) => {
+    previous = game.moves.length ? game : null; // прежнюю партию вернёт Restore
+    game = new Game(fen);
+    side = view;
+    store.set('side', side);
+    for (const i of $('side').querySelectorAll('input')) i.checked = i.value === side;
+    positionChanged();
+    scrollTo({ top: 0 });
+  },
+});
 
 /* ---------- Игра ---------- */
 function tapPlay(sq) {
@@ -90,7 +104,7 @@ function play(uci, dropped) {
 function moveSound(dropped) {
   const { san, from, to } = game.last;
   const ride = dropped || calm.matches ? 0 : slideTime(from.charCodeAt(0) - to.charCodeAt(0), from[1] - to[1]);
-  playSound(san.includes('x') ? 'capture' : 'move', ride * .8);
+  playSound(soundOf(san, game.status().over), ride * .8);
 }
 
 function jump(n) {
@@ -299,9 +313,9 @@ function hintCard(line, i) {
   return b;
 }
 
-function setEval(share, label) {
+function setEval(share, label, view = side) {
   const el = $('eval');
-  el.classList.toggle('flip', side === 'b');
+  el.classList.toggle('flip', view === 'b');
   el.style.setProperty('--w', share);
   const white = Math.round(share * 100);
   $('oddsW').textContent = `${white}%`;
@@ -311,46 +325,13 @@ function setEval(share, label) {
   el.title = text;
 }
 
-/** Запись партии как на бланке: номер, ход белых, ход чёрных. */
 function drawMoves() {
-  const box = $('moves');
-  const kept = box.scrollTop;
-  box.textContent = '';
-  let num = Number(game.start.split(' ')[5]);
-  let row = null;
-  game.moves.forEach((m, i) => {
-    if (!row || m.color === 'w') {
-      row = document.createElement('li');
-      row.innerHTML = `<i>${num}</i>${m.color === 'b' ? '<span>…</span>' : ''}`;
-      box.append(row);
-    }
-    const n = i + 1;
-    const b = document.createElement('button');
-    b.textContent = m.san;
-    if (m.rating) {
-      const r = RATINGS[m.rating];
-      b.title = r.label;
-      b.insertAdjacentHTML('beforeend', `<em style="background:${r.color}">${ratingIcon(r)}</em>`);
-    }
-    if (n === game.cursor) b.setAttribute('aria-current', 'true');
-    if (n > game.cursor) b.className = 'future';
-    b.onclick = () => jump(n);
-    row.append(b);
-    if (m.color === 'b') num++;
-  });
-  // К текущему ходу прокручиваем, только когда он сменился: оценка в фоне не должна сбивать прокрутку.
-  const key = posKey(game.cursor);
-  if (key === scrolledTo) { box.scrollTop = kept; return; }
-  scrolledTo = key;
-  const cur = box.querySelector('[aria-current]');
-  if (!cur) box.scrollTop = 0;
-  else if (box.scrollHeight > box.clientHeight) {
-    box.scrollTop = cur.parentNode.offsetTop - box.firstChild.offsetTop - box.clientHeight / 2;
-  }
+  drawMoveList($('moves'), { start: game.start, moves: game.moves, cursor: game.cursor, onJump: jump });
 }
 
 function showFailure() {
   if (edit) return;
+  if (reviewer.on) { reviewer.fail(); return; }
   lines = null;
   $('play').className = 'panel failed';
   $('tagText').textContent = 'Engine not responding';
@@ -365,18 +346,19 @@ function showFailure() {
 }
 
 /* ---------- Редактор позиции ---------- */
+const RIGHTS = { w: ['K', 'Q'], b: ['k', 'q'] };
+
 function openEditor() {
   if (asking) return;
   engine.cancel();
   const [placement, turn, castling] = game.fen.split(' ');
-  edit = { pieces: parseBoard(placement), turn, castling, tool: null, pasted: null };
+  edit = { pieces: parseBoard(placement), turn, castling, tool: null };
   edit.initial = buildFen(edit);
   selected = null;
   showEditor(true);
   board.arrows([]);
   board.badge(null);
   drawEditor();
-  $('fen').value = edit.initial;
 }
 
 function closeEditor() {
@@ -410,8 +392,9 @@ function drawEditor(dropped) {
   $('erase').setAttribute('aria-pressed', edit.tool === 'erase');
   for (const i of $('turn').querySelectorAll('input')) i.checked = i.value === edit.turn;
   for (const i of $('castling').querySelectorAll('input')) {
-    i.disabled = !castlingPossible(edit.pieces, i.value);
-    i.checked = !i.disabled && edit.castling.includes(i.value);
+    const rights = RIGHTS[i.name.at(-1)].filter((r) => castlingPossible(edit.pieces, r));
+    i.disabled = !rights.length;
+    i.checked = rights.some((r) => edit.castling.includes(r)) === (i.value === 'yes');
   }
 }
 
@@ -424,14 +407,12 @@ function setHelp(text, mode) {
   if (mode && !calm.matches) h.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 250, easing: 'cubic-bezier(.2,.7,.2,1)' });
 }
 
-/** Позицию изменили на доске: обновляем FEN, забываем вставленную строку. */
+/** Позицию изменили на доске. */
 function changed(patch = {}, dropped) {
   Object.assign(edit, patch);
   edit.castling = cleanCastling(edit.pieces, edit.castling);
-  edit.pasted = null;
   selected = null;
   $('error').textContent = '';
-  $('fen').value = buildFen(edit);
   drawEditor(dropped);
 }
 
@@ -470,6 +451,12 @@ for (const code of ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB', 
   $('palette').append(b);
 }
 
+$('openReview').onclick = () => {
+  if (asking) return;
+  selected = null;
+  engine.cancel();
+  reviewer.open(game.moves.length ? { start: game.start, moves: game.moves.map((m) => m.uci) } : null, side);
+};
 $('edit').onclick = openEditor;
 $('cancel').onclick = closeEditor;
 $('erase').onclick = () => setTool('erase');
@@ -477,34 +464,14 @@ $('setStart').onclick = () => changed({ pieces: parseBoard(START_FEN.split(' ')[
 $('setKings').onclick = () => changed({ pieces: { e1: 'wK', e8: 'bK' }, castling: '-' });
 $('turn').onchange = (e) => changed({ turn: e.target.value });
 $('castling').onchange = (e) => {
-  const c = e.target.value;
-  changed({ castling: e.target.checked ? edit.castling + c : edit.castling.replace(c, '') });
-};
-$('fen').oninput = () => {
-  const r = checkFen($('fen').value);
-  $('error').textContent = r.error || '';
-  if (!r.fen) return;
-  const [placement, turn, castling] = r.fen.split(' ');
-  // pasted хранит и взятие на проходе, и счётчики ходов
-  Object.assign(edit, { pieces: parseBoard(placement), turn, castling, pasted: r.fen });
-  selected = null;
-  drawEditor();
-};
-$('fen').onfocus = (e) => e.target.select();
-$('fen').onkeydown = (e) => { if (e.key === 'Enter') $('done').click(); };
-$('copy').onclick = async () => {
-  let ok = true;
-  try { await navigator.clipboard.writeText($('fen').value); } catch {
-    $('fen').select(); // без HTTPS (телефон в локальной сети) работает только старый способ
-    ok = document.execCommand('copy');
-  }
-  $('copy').textContent = ok ? 'Copied' : 'Failed';
-  setTimeout(() => { $('copy').textContent = 'Copy'; }, 1500);
+  const rights = RIGHTS[e.target.name.at(-1)];
+  const rest = [...edit.castling].filter((c) => !rights.includes(c));
+  changed({ castling: [...rest, ...(e.target.value === 'yes' ? rights : [])].join('') }); // невозможное уберёт cleanCastling
 };
 $('done').onclick = () => {
-  const r = checkFen($('fen').value);
+  const r = checkFen(buildFen(edit));
   if (r.error) { $('error').textContent = r.error; return; }
-  if (edit.pasted || buildFen(edit) !== edit.initial) { // ничего не меняли — партия остаётся
+  if (buildFen(edit) !== edit.initial) { // ничего не меняли — партия остаётся
     game = new Game(r.fen);
     previous = null;
     store.set('game', game.serialize());
@@ -555,7 +522,9 @@ root.addEventListener('click', (e) => {
 syncTheme();
 
 document.addEventListener('keydown', (e) => {
-  if (edit || asking || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (reviewer.on) { reviewer.key(e); return; }
+  if (edit || asking || e.target.closest('input')) return;
   if (e.key === 'Home') { e.preventDefault(); jump(0); }
   else if (e.key === 'ArrowLeft') jump(game.cursor - 1);
   else if (e.key === 'ArrowRight') jump(game.cursor + 1);

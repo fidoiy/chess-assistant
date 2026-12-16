@@ -30,7 +30,7 @@ export class Engine {
 
   send(cmd) { this.worker.postMessage(cmd); }
 
-  /** job: { fen, moves, count, movetime, onProgress(depth), onDone(lines) } */
+  /** job: { fen, moves, count, movetime, nodes?, fresh?, onProgress(depth), onDone(lines) } */
   analyze(job) {
     if (!this.worker) this.boot();
     this.next = job;
@@ -48,9 +48,10 @@ export class Engine {
     const job = (this.job = this.next);
     this.next = null;
     job.lines = new LineCollector(job.count);
+    if (job.fresh) this.send('ucinewgame'); // забыть прошлые позиции
     this.send(`setoption name MultiPV value ${job.count}`);
     this.send(`position fen ${job.fen}${job.moves.length ? ` moves ${job.moves.join(' ')}` : ''}`);
-    this.send(`go movetime ${job.movetime}`);
+    this.send(`go movetime ${job.movetime}${job.nodes ? ` nodes ${job.nodes}` : ''}`); // что наступит раньше
     // Если движок замолчал, честно сообщаем об этом, а не ждём вечно.
     this.timer = setTimeout(() => this.fail(), job.movetime + 20000);
   }

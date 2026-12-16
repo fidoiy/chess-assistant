@@ -11,7 +11,7 @@ async function checkFit(page) {
     const out = [];
     const root = document.documentElement;
     if (root.scrollWidth > root.clientWidth) out.push(`страница шире экрана на ${root.scrollWidth - root.clientWidth}`);
-    for (const e of document.querySelectorAll('button:not(.sq), h1, .tag, .hint, .pick label, .checks label, .scale, input#fen')) {
+    for (const e of document.querySelectorAll('button:not(.sq), h1, .tag, .hint, .pick label, .checks label, .scale')) {
       const b = e.getBoundingClientRect();
       if (!b.width) continue;
       const name = e.id || e.className || e.textContent.trim();
@@ -35,7 +35,7 @@ test('партия помещается на экране и стоит по с�
   if (isPortrait(viewport)) {
     expect(board.width).toBeGreaterThan(viewport.width * 0.9);
     near(board.left, viewport.width - board.right, 'поля доски');
-    for (const s of ['#hints', '.bar--nav', '.bar--setup', '#eval']) {
+    for (const s of ['#hints', '#play .bar--nav', '.bar--setup', '#eval']) {
       const b = await box(page, s);
       near(b.left, board.left, `${s} слева`);
       near(b.right, board.right, `${s} справа`);
@@ -75,7 +75,6 @@ test('редактор помещается, доска не прыгает', as
   await settled(page);
   const before = await box(page, '#board');
   await page.locator('#edit').click();
-  await page.locator('.more summary').click();
   await page.evaluate(() => scrollTo(0, 0));
   await settled(page);
   await checkFit(page);

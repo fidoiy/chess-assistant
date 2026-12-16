@@ -60,6 +60,13 @@ test('игра за чёрных переворачивает доску и шк
   await open(page);
   await settled(page);
   await page.getByRole('radio', { name: 'Black' }).first().check();
+  // Фигура едет к такой же напротив: ладья прямо вверх, король на соседнюю вертикаль.
+  const ride = (sq) => page.evaluate((s) => document.querySelector(`.piece[data-sq="${s}"]`).getAnimations()[0]
+    ?.effect.getKeyframes().map((k) => k.transform.replace(', 0%', '')), sq);
+  expect(await Promise.all(['a1', 'h1', 'e1', 'e8'].map(ride))).toEqual([
+    ['translate(700%, 700%)', 'translate(700%)'], ['translate(0%, 700%)', 'translate(0%)'],
+    ['translate(400%, 700%)', 'translate(300%)'], ['translate(400%)', 'translate(300%, 700%)'],
+  ]);
   await expect(page.locator('.sq').first()).toHaveAttribute('data-sq', 'h1');
   await expect(page.locator('#eval')).toHaveClass(/flip/);
 });
@@ -72,18 +79,28 @@ test('редактор: очистить, поставить фигуру, по�
   await settled(page);
   await press(page, page.locator('#palette [data-code="wQ"]'), hasTouch);
   await press(page, square(page, 'd4'), hasTouch);
-  await expect(page.locator('#fen')).toHaveValue(/^4k3\/8\/8\/8\/3Q4\/8\/8\/4K3 w/);
   await page.locator('#done').click();
   await expect(page.locator('#play h1')).toBeVisible();
   await expect(hints(page)).toHaveCount(3);
+  expect(await page.evaluate(() => JSON.parse(localStorage.game).start)).toMatch(/^4k3\/8\/8\/8\/3Q4\/8\/8\/4K3 w/);
 });
 
-test('редактор: неверный FEN объясняется и не принимается', async ({ page }) => {
+test('редактор: невозможная позиция объясняется и не принимается', async ({ page, hasTouch }) => {
   await open(page);
   await page.locator('#edit').click();
-  await page.locator('.more summary').click();
-  await page.locator('#fen').fill('not a position');
-  await expect(page.locator('#error')).not.toBeEmpty();
+  await page.locator('#setKings').click();
+  await settled(page);
+  await press(page, page.locator('#palette [data-code="wQ"]'), hasTouch);
+  await press(page, square(page, 'e4'), hasTouch); // шах чёрным при ходе белых
   await page.locator('#done').click();
+  await expect(page.locator('#error')).toContainText('Black is in check');
   await expect(page.locator('#editor h1')).toBeVisible();
+});
+
+test('ссылка на расширение видна только на компьютере', async ({ page, hasTouch }) => {
+  await open(page);
+  const link = page.getByRole('link', { name: 'Download Chrome extension' });
+  if (hasTouch) { await expect(link).toBeHidden(); return; }
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('href', 'https://fidoiy.github.io/chess-assistant/chess-assistant-extension.zip');
 });

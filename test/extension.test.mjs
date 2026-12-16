@@ -16,9 +16,13 @@ test('расширение: весь сайт внутри, файлы не из
     .map((f) => join(f.parentPath ?? f.path, f.name).slice(site.length + 1));
   assert.ok(files.length > 20);
   for (const f of files) {
-    if (f === 'index.html') continue;
+    if (f === 'index.html' || f.startsWith('sounds') || f.endsWith('.zip')) continue;
     assert.ok((await readFile(join(site, f))).equals(await readFile(join(dir, f))), f);
   }
+});
+
+test('расширение: звука нет', async () => {
+  await assert.rejects(access(join(dir, 'sounds')));
 });
 
 test('расширение: на странице нет встроенных скриптов, вынесенные на месте', async () => {
@@ -39,4 +43,5 @@ test('расширение: файлы манифеста на месте, до�
   assert.deepEqual(m.permissions, ['sidePanel']);
   assert.equal(m.host_permissions, undefined);
   assert.equal(m.content_scripts, undefined);
+  assert.match(m.content_security_policy.extension_pages, /connect-src 'self' https:\/\/lichess\.org;/); // партии по ссылке
 });

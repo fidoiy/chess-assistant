@@ -166,14 +166,3 @@ test('упущенная победа и упущенный шанс отлич�
   assert.equal(rate(0.7, 0.55, 0.69), 'mistake');
   assert.equal(rate(0.7, 0.5, 'unknown'), null);
 });
-
-test('звук хода: короткий, без перегрузки и щелчков по краям', async () => {
-  const { wave } = await import('../public/js/sound.js');
-  for (const kind of ['move', 'capture']) {
-    const w = wave(kind, 48000);
-    const peak = (a) => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
-    assert.ok(w.every(Number.isFinite));
-    assert.ok(peak(w) > .4 && peak(w) < .8, kind);
-    assert.ok(Math.abs(w[0]) < .001 && peak(w.slice(-480)) < .001, kind);
-  }
-});

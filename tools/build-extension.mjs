@@ -10,7 +10,8 @@ const INLINE = /<script>([\s\S]*?)<\/script>/g;
 export async function build(out = join(root, 'dist', 'extension')) {
   await rm(out, { recursive: true, force: true });
   await mkdir(out, { recursive: true });
-  await cp(join(root, 'public'), out, { recursive: true });
+  // Расширение беззвучное (см. sound.js), записи ему не нужны; готовый ZIP внутрь самого себя не кладём.
+  await cp(join(root, 'public'), out, { recursive: true, filter: (f) => !/[\\/]public[\\/]sounds$|\.zip$/.test(f) });
   await cp(join(root, 'extension'), out, { recursive: true, filter: (f) => !f.endsWith('.md') });
 
   // Chrome запрещает встроенные скрипты в расширениях: выносим их в файлы, порядок выполнения тот же.

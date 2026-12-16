@@ -1,0 +1,78 @@
+// Снимки для README: node tools/readme-images.mjs (сайт должен быть запущен: node server.mjs).
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chromium } from '@playwright/test';
+
+const SITE = process.env.SITE || 'http://localhost:5173/';
+const OUT = new URL('../docs/', import.meta.url);
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const OPENING = ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'g8f6'];
+const PGN = `[White "Adolf Anderssen"]
+[Black "Lionel Kieseritzky"]
+[Result "1-0"]
+
+1. e4 e5 2. f4 exf4 3. Bc4 Qh4+ 4. Kf1 b5 5. Bxb5 Nf6 6. Nf3 Qh6 7. d3 Nh5 8. Nh4 Qg5 9. Nf5 c6 10. g4 Nf6 11. Rg1 cxb5 12. h4 Qg6 13. h5 Qg5 14. Qf3 Ng8 15. Bxf4 Qf6 16. Nc3 Bc5 17. Nd5 Qxb2 18. Bd6 Bxg1 19. e5 Qxa1+ 20. Ke2 Na6 21. Nxg7+ Kd8 22. Qf6+ Nxf6 23. Be7# 1-0`;
+
+await mkdir(OUT, { recursive: true });
+const browser = await chromium.launch();
+const image = (buffer) => `data:image/png;base64,${buffer.toString('base64')}`;
+const font = image(await readFile(new URL('../public/fonts/inter-tight-latin.woff2', import.meta.url))).replace('image/png', 'font/woff2');
+const still = (page) => page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity));
+
+async function page(theme, width, height, scale = 2) {
+  const p = await (await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: theme })).newPage();
+  await p.addInitScript((game) => { localStorage.game = JSON.stringify(game); localStorage.time = '3000'; }, { start: START, moves: OPENING, cursor: OPENING.length });
+  await p.goto(SITE);
+  await p.locator('button.hint').nth(2).waitFor({ timeout: 30_000 });
+  await still(p);
+  return p;
+}
+
+async function review(p, move) {
+  await p.locator('#openReview').click();
+  // С доски открывается разбор текущей партии: ждём его и загружаем другую.
+  await p.locator('#review-report').waitFor({ timeout: 60_000 });
+  await p.locator('#reviewOther').click();
+  await p.locator('#source').fill(PGN);
+  await p.locator('#reviewGo').click();
+  await p.locator('#review-wait').waitFor();
+  await p.locator('#review-report').waitFor({ timeout: 120_000 });
+  if (move) { await p.getByRole('radio', { name: 'Moves' }).check(); await p.locator('#scrub').fill(String(move)); }
+  await p.mouse.move(0, 0);
+  await p.evaluate(() => document.activeElement.blur());
+  await still(p);
+}
+
+for (const theme of ['light', 'dark']) {
+  const site = await page(theme, 1180, 720);
+  await site.addStyleTag({ content: '.credit { visibility: hidden; }' });
+  const play = image(await site.screenshot());
+  await review(site);
+  const report = image(await site.screenshot());
+
+  const panel = await page(theme, 380, 760);
+  await panel.addStyleTag({ url: 'data:text/css;base64,' + (await readFile(new URL('../extension/extension.css', import.meta.url))).toString('base64') });
+  await review(panel, 39);
+  const steps = image(await panel.screenshot());
+
+  const dark = theme === 'dark';
+  const [bg, fg, dim, line] = dark ? ['#141414', '#f2f2f2', '#a5a5a5', '#2c2c2c'] : ['#e2e2dd', '#1b1b1b', '#5c5c58', '#d0d0ca'];
+  const frame = `@font-face { font-family: Inter; src: url(${font}); font-weight: 100 900; }
+    * { margin: 0; box-sizing: border-box; } body { background: transparent; font-family: Inter; color: ${fg}; }
+    img { display: block; border-radius: 14px; border: 1px solid ${line}; box-shadow: 0 18px 50px rgb(0 0 0 / ${dark ? 0.5 : 0.16}); }`;
+  const art = await (await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5 })).newPage();
+  const shoot = async (html, name) => {
+    await art.setContent(`<style>${frame}</style>${html}`);
+    await art.evaluate(() => Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode())]));
+    await writeFile(new URL(`${name}-${theme}.png`, OUT), await art.locator('#art').screenshot({ omitBackground: true }));
+  };
+  await shoot(`<div id="art" style="position:relative;width:1280px;height:640px;overflow:hidden;border-radius:24px;background:${bg}">
+    <div style="position:absolute;left:56px;top:56px;right:56px;display:flex;justify-content:space-between;align-items:end">
+      <div style="font-size:52px;line-height:1.05;font-weight:500;letter-spacing:-.04em">Chess Assistant</div>
+      <div style="font-size:20px;line-height:1.35;color:${dim};text-align:right">Best moves and Game Review,<br>right in your browser</div>
+    </div>
+    <img src="${play}" style="position:absolute;left:56px;top:152px;width:860px">
+    <img src="${steps}" style="position:absolute;right:56px;top:152px;width:300px">
+  </div>`, 'hero');
+  await shoot(`<div id="art" style="width:1280px;height:744px;overflow:hidden;border-radius:24px;background:${bg};padding:40px 56px 0"><img src="${report}" style="width:1168px"></div>`, 'review');
+}
+await browser.close();

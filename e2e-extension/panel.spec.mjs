@@ -60,15 +60,23 @@ test('тема запоминается и стоит до отрисовки', 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
-test('расстановки позиции в панели нет, кнопки стоят отдельно', async ({ page }) => {
-  await expect(hints(page)).toHaveCount(3);
+test('расстановки позиции нет, подсказки и запись партии мелкие', async ({ page }) => {
   await expect(page.locator('#edit')).toBeHidden();
-  for (const row of ['.bar--nav button', 'button.hint']) {
-    const gaps = await page.locator(row).evaluateAll((all) => all.slice(1)
-      .map((e, i) => Math.round(e.getBoundingClientRect().left - all[i].getBoundingClientRect().right)));
-    expect(gaps.length).toBeGreaterThan(1);
-    expect(new Set(gaps), row).toEqual(new Set([6]));
-  }
+  await expect(page.locator('.get')).toBeHidden();
+  await expect(hints(page)).toHaveCount(3);
+  expect((await hints(page).first().boundingBox()).height).toBe(30);
+  await hints(page).first().click();
+  expect((await page.locator('#moves button').first().boundingBox()).height).toBe(22);
+});
+
+test('разбор партии работает внутри расширения', async ({ page }) => {
+  await page.locator('#openReview').click();
+  await page.locator('#source').fill('[White "Anna"]\n[Black "Boris"]\n[Result "0-1"]\n\n1. f3 e5 2. g4 Qh4# 0-1');
+  await page.locator('#reviewGo').click();
+  await expect(page.locator('#headline')).toContainText('Checkmate. Black wins.');
+  await page.locator('#reviewStart').click();
+  await expect(page.locator('#coachTitle')).toContainText('f3');
+  expect(await page.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.includes('sounds/')).length)).toBe(0);
 });
 
 test('ничего не обрезано при любой ширине панели', async ({ page }) => {
