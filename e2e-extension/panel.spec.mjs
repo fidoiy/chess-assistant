@@ -190,8 +190,101 @@ test('мат на странице партии: значок и конфетт�
   await tab.goto('https://www.chess.com/play/computer');
   await tab.bringToFront();
   await expect(page.locator('#moves button')).toHaveCount(3);
+  // Конфетти живёт недолго: записываем само появление, а не ловим его опросом.
+  await page.evaluate(() => {
+    window.effects = [];
+    new MutationObserver((list) => { for (const r of list) for (const n of r.addedNodes) if (n.localName === 'canvas') window.effects.push(n.className); })
+      .observe(document.body, { childList: true, subtree: true });
+  });
   await redraw(tab, MATE);
   await expect(page.locator('#title')).toHaveText('Checkmate');
   await expect(page.locator('.mate svg')).toBeVisible();
-  await expect(page.locator('canvas.salute--lost')).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => window.effects)).toEqual(['salute salute--lost']);
+});
+
+// Конец партии: сайт меняет адрес, доску и список ходов, а разбор всё равно открывает всю партию.
+const reviewed = async (page) => {
+  await page.evaluate(() => document.getElementById('openReview').click());
+  await expect(page.locator('#headline')).toContainText('Black wins');
+  await page.evaluate(() => document.getElementById('reviewStart').click());
+  await expect(page.locator('#reviewMoves button')).toHaveCount(4);
+};
+const finishGame = async (context, page, url = 'https://www.chess.com/play/online') => {
+  await context.route('https://www.chess.com/**', (r) => r.fulfill({ contentType: 'text/html', body: liveBoard(MATE.slice(0, 3)) }));
+  const tab = await context.newPage();
+  await tab.goto(url);
+  await tab.bringToFront();
+  await expect(page.locator('#moves button')).toHaveCount(3);
+  await redraw(tab, MATE);
+  await expect(page.locator('#title')).toHaveText('Checkmate');
+  return tab;
+};
+
+test('разбор после партии: доска на странице отмотана к началу', async ({ context, page }) => {
+  const tab = await finishGame(context, page);
+  await tab.evaluate((html) => {
+    document.querySelector('wc-chess-board').innerHTML = new DOMParser().parseFromString(html, 'text/html').querySelector('wc-chess-board').innerHTML;
+  }, liveBoard([]));
+  await expect(page.locator('#title')).toHaveText('White moves');
+  await reviewed(page);
+});
+
+test('разбор после партии: в списке ходов появился итог', async ({ context, page }) => {
+  const tab = await finishGame(context, page);
+  await tab.evaluate(() => {
+    document.querySelector('wc-simple-move-list').insertAdjacentHTML('beforeend', '<div class="node">0-1</div>');
+    history.replaceState(null, '', '/game/live/123');
+  });
+  await page.waitForTimeout(1800);
+  await expect(page.locator('#title')).toHaveText('Checkmate');
+  await reviewed(page);
+});
+
+test('разбор после партии: адрес сменился, доска и ходы ещё не появились', async ({ context, page }) => {
+  const tab = await finishGame(context, page);
+  await tab.evaluate(() => { history.pushState(null, '', '/game/live/123'); document.querySelector('wc-simple-move-list').remove(); });
+  await page.waitForTimeout(1800);
+  await expect(page.locator('#title')).toHaveText('Checkmate');
+  await tab.evaluate(() => document.querySelector('wc-chess-board').remove());
+  await page.waitForTimeout(1800);
+  await expect(page.locator('#title')).toHaveText('Checkmate');
+  await reviewed(page);
+});
+
+test('разбор после партии: сайт уже показывает доску для новой или другую страницу', async ({ context, page }) => {
+  const tab = await finishGame(context, page);
+  await redraw(tab, []);
+  await expect(page.locator('#title')).toHaveText('White moves');
+  await reviewed(page);
+  await page.evaluate(() => document.querySelector('[data-review-close]').click());
+  await tab.goto('https://www.chess.com/home');
+  await expect(page.locator('#title')).toHaveText('White moves');
+  await reviewed(page);
+});
+
+test('разбор после партии на Lichess: варианты анализа не мешают', async ({ context, page }) => {
+  const sq = (s) => `left:${'abcdefgh'.indexOf(s[0]) * 50}px;top:${(8 - s[1]) * 50}px`;
+  const names = { r: 'rook', n: 'knight', b: 'bishop', q: 'queen', k: 'king', p: 'pawn' };
+  const html = liveBoard(MATE).replace(/<wc-simple-move-list>.*/, '')
+    .replace(/<wc-chess-board[^>]*>/, '<style>piece{position:absolute;width:50px;height:50px}</style><cg-board style="display:block;position:relative;width:400px;height:400px">')
+    .replace('</wc-chess-board>', '</cg-board>')
+    .replace(/<div class="piece ([wb])(.) square-(.)(.)"><\/div>/g, (_, c, p, f, r) => `<piece class="${c === 'w' ? 'white' : 'black'} ${names[p]}" style="${sq('abcdefgh'[f - 1] + r)}"></piece>`);
+  const move = (san) => `<move><san>${san}</san><eval>+0.3</eval></move>`;
+  const list = `<div class="analyse__moves"><index>1</index>${move('f3')}${move('e5')}<index>2</index>${move('g4')}<move class="empty">...</move>`
+    + `<interrupt><comment>Blunder. e4 was best.</comment><lines><line><move><index>2.</index><san>e4</san></move><move><san>Nf6</san></move></line></lines></interrupt><move class="empty">...</move>${move('Qh4#')}</div>`;
+  await context.route('https://lichess.org/**', (r) => r.fulfill({ contentType: 'text/html', body: html + list }));
+  const tab = await context.newPage();
+  await tab.goto('https://lichess.org/abcdefgh');
+  await tab.bringToFront();
+  await expect(page.locator('#title')).toHaveText('Checkmate');
+  await reviewed(page);
+});
+
+test('разбор своей партии берёт и отменённые ходы', async ({ page }) => {
+  for (const s of ['e2', 'e4', 'e7', 'e5']) await tap(page, s);
+  await expect(page.locator('#moves button')).toHaveCount(2);
+  await page.locator('#undo').click();
+  await page.locator('#openReview').click();
+  await page.locator('#reviewStart').click();
+  await expect(page.locator('#reviewMoves button')).toHaveCount(2);
 });

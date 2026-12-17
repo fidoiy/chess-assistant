@@ -3,11 +3,12 @@ import { boardField, START_FEN, checkFen } from '../js/position.js';
 export function reconcile(previous,pieces,history=[],explicitFen=null){
  const field=boardField(pieces);
  // A validated move list gives the exact position, even when joining midway.
+ // line is the whole recorded game, even when the page shows an earlier position.
  if(Array.isArray(history)&&history.length&&history.length<=1200){
-  try{const chess=new Chess(),moves=[];let match=null;
-   for(const san of history){const m=chess.move(san);moves.push(m.from+m.to+(m.promotion||''));
-    if(chess.fen().split(' ')[0]===field)match={fen:chess.fen(),start:START_FEN,moves:moves.slice()};}
-   if(match)return match;
+  try{const chess=new Chess(),line=[];let match=field===START_FEN.split(' ')[0]?{fen:START_FEN,start:START_FEN,moves:[]}:null;
+   for(const san of history){const m=chess.move(san);line.push(m.from+m.to+(m.promotion||''));
+    if(chess.fen().split(' ')[0]===field)match={fen:chess.fen(),start:START_FEN,moves:line.slice()};}
+   if(match)return {...match,line};
   }catch{/* A partial or nonstandard history is not authoritative. */}
  }
  if(typeof explicitFen==='string'&&explicitFen.trim().split(/\s+/).length===6){

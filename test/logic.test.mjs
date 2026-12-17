@@ -211,8 +211,27 @@ test('бот: когда соглашается на ничью, предлаг�
   assert.equal(judgeDraw({ share: 0.5, plies: 0, men: 6 }).yes, true); // расставленный эндшпиль
   const lost = [-200, -1200, -1500, -10000];
   assert.equal(botWish({ scores: lost, level: 'hard', plies: 40 }), 'resign');
+  assert.equal(botWish({ scores: lost, level: 'medium', plies: 40 }), 'resign');
   assert.equal(botWish({ scores: lost, level: 'easy', plies: 40 }), null);
+  assert.equal(botWish({ scores: [-697, -605, -593], level: 'medium', plies: 40 }), null);
+  assert.equal(botWish({ scores: [-690, -700, -690], level: 'hard', plies: 40 }), null); // без ферзя ещё играет
+  assert.equal(botWish({ scores: [-745, -684, -729], level: 'medium', plies: 40 }), 'resign'); // без ферзя и ладьи
   const flat = [0, 10, -10, 5, 0, 0];
   assert.equal(botWish({ scores: flat, level: 'easy', plies: 60 }), 'draw');
   assert.equal(botWish({ scores: flat, level: 'easy', plies: 30 }), null);
+});
+
+test('блестящий ход: жертва другой фигуры, но не потеря и не возврат лишнего', async () => {
+  const { leavesHanging, rateMove } = await import('../public/js/rating.js');
+  const fischer = 'r3r1k1/pp3pbp/1qp3p1/2B5/2BP2b1/Q1n2N2/P4PPP/3R1K1R b - - 3 17';
+  assert.equal(leavesHanging(fischer, 'g4e6'), true); // ферзь b6 остаётся под боем
+  assert.equal(leavesHanging(fischer, 'b6a5'), false);
+  // Чёрные возвращают лишнюю фигуру: обычный дебютный ход.
+  assert.equal(leavesHanging('r1b1kb1r/ppp2ppp/2n5/3q4/3pn3/2N2N2/PPP2PPP/R1BQR1K1 b kq - 1 8', 'd5a5'), false);
+  // Вилка: короля уводят, ладью не спасти.
+  assert.equal(leavesHanging('4k3/8/8/8/8/8/2n5/R3K3 w - - 0 1', 'e1d2'), false);
+  const rate = (got, second) => rateMove({ fen: fischer, uci: 'g4e6', color: 'b', before: { share: 1 - got, lines: [{ uci: 'g4e6', share: 1 - got }, { uci: 'b6a5', share: 1 - second }] } });
+  assert.equal(rate(0.8, 0.5), 'brilliant');
+  assert.notEqual(rate(0.4, 0.2), 'brilliant'); // после хода игрок хуже
+  assert.notEqual(rate(0.99, 0.96), 'brilliant'); // победа и так обеспечена
 });
