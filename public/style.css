@@ -248,6 +248,11 @@ button.hint:active, .bar button:active:not(:disabled, [aria-pressed="true"]) { b
 .line { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 48px; padding: 0; border: 0; background: none; font-size: 14px; text-align: left; }
 .line + .line { border-top: 1px solid var(--line); }
 .line > span { color: var(--fg-64); }
+/* С ботом строка читается как афиша: моя сторона — vs — имя соперника */
+#foe:not([hidden]) { display: contents; }
+#foe span { margin-inline: auto; color: var(--fg-64); }
+#foe b { display: flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 18px; background: var(--soft); font-weight: 550; white-space: nowrap; }
+#side:has(#foe:not([hidden])) > #sideName { margin-right: 12px; }
 #bot + .bar { margin-top: 8px; }
 #bot:not([hidden]) + .bar { margin-top: var(--space); }
 #bot:not([hidden]):has(#botCoach[hidden]) + .bar { margin-top: 8px; }
@@ -299,8 +304,7 @@ button.hint:active, .bar button:active:not(:disabled, [aria-pressed="true"]) { b
 /* Ссылка на расширение — только на компьютере: на телефоне его не поставить */
 .credit .get { display: none; margin-left: 12px; padding-left: 16px; border-left: 1px solid var(--line); color: inherit; font-weight: 400; text-decoration: none; transition: color .2s; }
 @media (hover: hover) and (pointer: fine) and (min-width: 920px) { .credit .get { display: inline; } .credit .get:hover { color: var(--fg); text-decoration: underline; } }
-.credit .rights { margin-left: 12px; padding-left: 16px; border-left: 1px solid var(--line); font-size: inherit; font-weight: 400; }
-@media (max-width: 540px) { .credit { flex-wrap: wrap; } .credit .rights { flex-basis: 100%; margin: 0; padding: 0; border: 0; text-align: center; } }
+@media (max-width: 540px) { .credit { font-size: 11px; letter-spacing: .02em; white-space: nowrap; } }
 
 /* Редактор */
 .palette { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 8px; border-radius: 12px; background: var(--sq-light); margin-bottom: 12px; }
@@ -468,6 +472,9 @@ textarea:has(+ .found.ok) { border-color: var(--m1); }
   .bar button { height: 40px; }
   .line { height: 48px; font-size: 15px; }
   .line .pick { width: 176px; }
+  #side:has(#foe:not([hidden])) .pick { width: min(176px, 50% - 6px); }
+  /* На телефоне подписи «I play» в этой строке тесно: она остаётся для чтения с экрана */
+  #side:has(#foe:not([hidden])) > #sideName { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .pick span { padding: 0; }
   /* Кнопки компактные, но зона нажатия — вся высота строки */
   .pick input { inset: -8px 0; height: 48px; }

@@ -102,7 +102,7 @@ test('редактор: невозможная позиция объясняет
 
 test('ссылка на расширение видна только на компьютере', async ({ page, hasTouch }) => {
   await open(page);
-  const link = page.getByRole('link', { name: 'Download Chrome extension' });
+  const link = page.getByRole('link', { name: 'Download extension' });
   if (hasTouch) { await expect(link).toBeHidden(); return; }
   await expect(link).toBeVisible();
   await expect(link).toHaveAttribute('href', 'https://fidoiy.github.io/chess-assistant/chess-assistant-extension.zip');

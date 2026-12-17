@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Chess Assistant",
   "short_name": "Chess Assistant",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "description": "The three best moves for any position, on a board in the side panel.",
   "minimum_chrome_version": "116",
   "permissions": [
