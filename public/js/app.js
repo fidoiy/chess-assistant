@@ -1,11 +1,11 @@
 import { Board, calm, pieceName, pieceUrl, slideTime } from './board.js';
 import { readBook } from './book.js';
 import { BOT_NAME, botWish, coach, judgeDraw, LEVELS } from './bot.js';
-import { Engine } from './engine.js';
+import { Engine, EnginePool } from './engine.js';
 import { Game, lineToSan } from './game.js';
 import { drawMoveList, sanHtml } from './movelist.js';
 import { quickRating, ratingIcon, RATINGS, rateMove } from './rating.js';
-import { Reviewer } from './reviewer.js';
+import { LIMIT, Reviewer } from './reviewer.js';
 import { buildFen, castlingPossible, checkFen, cleanCastling, parseBoard, START_FEN } from './position.js';
 import { lament, salute, stopSalute } from './salute.js';
 import { playSound, soundOf } from './sound.js';
@@ -78,6 +78,7 @@ const board = new Board($('board'), {
 });
 
 const engine = new Engine({ onFail: showFailure });
+const rater = new EnginePool({ onFail: () => { rating = null; rateMoves(); } }); // значки всей партии сразу, см. rateGame
 const reviewer = new Reviewer({
   board, setEval,
   onClose: () => {
@@ -176,6 +177,7 @@ function think() {
   lines = null;
   $('play').className = 'panel';
   if (!canAnalyze()) { engine.cancel(); return; }
+  rateGame();
   if (status().over) {
     engine.cancel();
     if (game.status().over) evals.set(posKey(game.cursor), { share: overShare(game.status()), lines: [] });
@@ -362,7 +364,8 @@ function drawBot() {
   const { over } = status();
   $('setup').hidden = !!choosing;
   for (const id of ['botModes', 'botLevels', ...TALK]) $(id).hidden = choosing !== id;
-  for (const id of ['bot', 'botStop']) $(id).hidden = !bot;
+  for (const id of ['bot', 'foe', 'botStop']) $(id).hidden = !bot;
+  $('foeName').textContent = BOT_NAME;
   $('botHint').hidden = !bot?.learn || over;
   for (const id of ['botDraw', 'botResign']) $(id).hidden = !bot || over;
   $('botNew').hidden = !bot || !over;
@@ -434,6 +437,40 @@ function rateKnown() {
   return missing;
 }
 
+let rating = null; // позиции, которые сейчас считает rater
+/** Партию открыли целиком: её ходы оценивают несколько движков сразу и с тем же запасом, что в Game Review.
+    Один-два новых хода оценит и основной движок. */
+function rateGame() {
+  if (!canAnalyze() || practice()) return;
+  rateKnown();
+  const need = new Map();
+  for (let i = 0; i < game.cursor; i++) {
+    if (game.moves[i].rating) continue;
+    for (const n of [i - 1, i, i + 1]) if (n >= 0 && !evals.has(posKey(n))) need.set(posKey(n), n);
+  }
+  if (rating && [...need.keys()].every((key) => rating.has(key))) return; // уже считаются
+  if (need.size < 4) { stopRating(); return; }
+  const mine = rating = new Set(need.keys());
+  const uci = game.uciMoves;
+  const jobs = [];
+  for (const [key, n] of need) {
+    const past = new Game(game.fenAt(n));
+    if (!past.legalCount) { evals.set(key, { share: n === game.cursor ? overShare(game.status()) : 0.5, lines: [] }); mine.delete(key); continue; }
+    jobs.push({
+      fen: game.start, moves: uci.slice(0, n), count: Math.min(2, past.legalCount), ...LIMIT,
+      onDone: (raw) => {
+        if (rating !== mine) return;
+        if (raw.length && !evals.has(key)) remember(key, raw, past.turn);
+        mine.delete(key);
+        if (!mine.size) { stopRating(); rateMoves(); return; }
+        mine.frame ||= requestAnimationFrame(() => { mine.frame = 0; if (rating === mine && canAnalyze()) { rateKnown(); drawMoves(); drawBadge(); } });
+      },
+    });
+  }
+  rater.run(jobs.reverse()); // последние ходы видны первыми
+}
+function stopRating() { if (rating) { rating = null; rater.close(); } }
+
 /** Обновляет значки, а недостающий анализ досчитывает в фоне. */
 function rateMoves() {
   if (!canAnalyze() || practice()) return;
@@ -441,7 +478,7 @@ function rateMoves() {
   drawMoves();
   drawBadge();
   drawCoach();
-  if (missing === null || missing < 0) return;
+  if (missing === null || missing < 0 || rating) return;
   const epoch = analysisEpoch;
   const past = new Game(game.fenAt(missing));
   const pos = posKey(missing);
@@ -618,7 +655,7 @@ const RIGHTS = { w: ['K', 'Q'], b: ['k', 'q'] };
 
 function openEditor() {
   if (asking || following) return;
-  engine.cancel();
+  engine.cancel(); stopRating();
   const [placement, turn, castling] = game.fen.split(' ');
   edit = { pieces: parseBoard(placement), turn, castling, tool: null };
   edit.initial = buildFen(edit);
@@ -721,6 +758,7 @@ for (const code of ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB', 
 
 $('openReview').onclick = () => {
   if (asking || edit || reviewer.on) return;
+  stopRating(); // у разбора свои движки
   if (selected) { selected = null; draw(); } // выделение не должно остаться под разбором
   ++analysisEpoch; engine.cancel();
   $('eval').classList.remove('off');

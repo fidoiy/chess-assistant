@@ -118,10 +118,16 @@ test('панель бота стоит по сетке на любой шири�
       const out = [];
       const r = (s) => document.querySelector(s).getBoundingClientRect();
       const nav = r('#play .bar--nav');
-      for (const s of ['#botCoach', '#setup', '#side']) {
+      for (const s of ['#botCoach', '#setup']) {
         if (Math.abs(r(s).left - nav.left) > 1 || Math.abs(r(s).right - nav.right) > 1) out.push(`${s} не по краям`);
       }
       for (const e of document.querySelectorAll('#play button, #play .pick span')) if (e.scrollWidth > e.clientWidth + 1) out.push(`${e.id || e.textContent} обрезан`);
+      // Сторона, vs и соперник — в одну строку, от края до края.
+      const [pick, vs, foe] = [r('#side .pick'), r('#foe span'), r('#foe b')];
+      const label = r('#sideName');
+      if (Math.abs((label.width > 1 ? label : pick).left - nav.left) > 1 || (innerWidth > 1000 && label.width < 20) || Math.abs(foe.right - nav.right) > 1) out.push('сторона и соперник не по краям');
+      if (pick.top !== foe.top || pick.height !== foe.height) out.push('имя соперника не вровень с переключателем');
+      if (Math.abs((vs.left - pick.right) - (foe.left - vs.right)) > 1 || vs.left - pick.right < 6) out.push('vs не посередине');
       if (Math.abs(r('#botTitle').left - r('#botText').left) > 1) out.push('заголовок не вровень с текстом');
       if (document.documentElement.scrollWidth > innerWidth) out.push('страница шире экрана');
       if (innerWidth >= 920 && r('#setup').bottom > r('#board').bottom + 1) out.push('панель ниже доски');
@@ -161,4 +167,17 @@ test('ничья в равном эндшпиле', async ({ page }) => {
   await page.locator('#botDraw').click();
   await expect(page.locator('#title')).toHaveText('Draw');
   await expect(page.locator('#note')).toHaveText('By agreement');
+});
+
+test('соперник назван всю партию, после Stop все ходы получают значки', async ({ page, hasTouch }) => {
+  await start(page, {}, 'Medium', 'Play bot');
+  await expect(page.locator('#foeName')).toHaveText('asrorshef');
+  for (const [from, to] of [['a2', 'a3'], ['b2', 'b3'], ['h2', 'h3'], ['g2', 'g3']]) {
+    await move(page, from, to, hasTouch);
+    await expect(page.locator('#tagText')).toHaveText('Your move');
+  }
+  await expect(page.locator('#foeName')).toBeVisible();
+  await page.locator('#botStop').click();
+  await expect(page.locator('#foe')).toBeHidden();
+  await expect(page.locator('#moves button em')).toHaveCount(8);
 });
