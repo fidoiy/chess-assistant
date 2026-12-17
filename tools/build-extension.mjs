@@ -18,7 +18,12 @@ export async function build(out = join(root, 'dist', 'extension')) {
   // Chrome запрещает встроенные скрипты в расширениях: выносим их в файлы, порядок выполнения тот же.
   const page = join(out, 'index.html');
   const scripts = [];
-  const html = (await readFile(page, 'utf8'))
+  const source = await readFile(page, 'utf8');
+  // Приложение запускает consent.js, и только после согласия с предупреждением.
+  const APP = '<script type="module" src="js/app.js"></script>';
+  if (!source.includes(APP)) throw new Error('index.html: app.js script not found');
+  const html = source
+    .replace(APP, '<script src="consent.js"></script>')
     .replace(INLINE, (_, code) => `<script src="inline-${scripts.push(code)}.js"></script>`)
     .replace('<link rel="stylesheet" href="style.css">', '$&\n<link rel="stylesheet" href="extension.css">');
   await writeFile(page, html);

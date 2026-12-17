@@ -31,7 +31,7 @@ export class Engine {
 
   send(cmd) { this.worker.postMessage(cmd); }
 
-  /** job: { fen, moves, count, movetime, nodes?, depth?, skill?, fresh?, onProgress(depth), onDone(lines, move) }; move — ход с учётом силы skill */
+  /** job: { fen, moves, count, movetime, nodes?, depth?, skill?, fresh?, onProgress(depth, lines), onDone(lines, move) }; move — ход с учётом силы skill */
   analyze(job) {
     if (!this.worker) this.boot();
     this.next = job;
@@ -69,7 +69,7 @@ export class Engine {
       this.onReady?.();
     } else if (line.startsWith('info ') && this.job) {
       const info = parseInfo(line);
-      if (info && this.job.lines.add(info) && !this.next && !this.job.cancelled) this.job.onProgress(info.depth);
+      if (info && this.job.lines.add(info) && !this.next && !this.job.cancelled) this.job.onProgress(info.depth, this.job.lines.best);
     } else if (line.startsWith('bestmove') && this.job) {
       clearTimeout(this.timer);
       const job = this.job;

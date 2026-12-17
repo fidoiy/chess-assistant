@@ -5,10 +5,11 @@
   --line: rgb(27 27 27 / .12); --soft: #e7e7e4; --soft-hover: #dfdfdb;
   --bg: #f1f1ef; --thumb: #fff; --on-fg: #fff; --fg-hover: #000;
   --sq-light: #e6e6e1; --sq-dark: #aeb1aa; --man: #cdcfc9;
-  --accent: #1b7a43; --m1: #1d8a46; --m2: #2f5fe0; --m3: #c76a00;
+  --accent: #1b7a43; --m1: #1a8042; --m2: #2f5fe0; --m3: #b35c00;
+  --go: #d0e1d5; --on-go: #12592f;
   --danger: #c2261c; --on-danger: #fff; --focus: #1b7a43;
   --ease: cubic-bezier(.2, .7, .2, 1);
-  --pad: 32px; --top: 32px; --panel: 380px; --gap: 48px; --strip: 44px;
+  --pad: 32px; --top: 32px; --panel: 380px; --gap: 48px; --strip: 36px;
   --space: 16px; /* между блоками; внутри блока — 4 или 8 px */
   color-scheme: light;
 }
@@ -17,6 +18,7 @@
   --line: rgb(242 242 242 / .16); --soft: #181818; --soft-hover: #222;
   --bg: #0a0a0a; --thumb: #3a3a3a; --on-fg: #0a0a0a; --fg-hover: #fff;
   --sq-light: #d2d3ce; --sq-dark: #92968e; --man: #b4b7b0;
+  --go: #12291b; --on-go: #8fdcae;
   --danger: #ff7a70; --on-danger: #1b1b1b; --focus: #6fcf97;
   color-scheme: dark;
 }
@@ -34,6 +36,7 @@
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
+/* Размеры текста: 12 — мелкие подписи, 14 — основной, 16 — крупный, 22 и 34 — заголовки. Других нет, кроме координат на доске */
 body {
   min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--fg);
   font: 400 16px/24px "Inter Tight", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -82,6 +85,7 @@ button { cursor: pointer; }
 .odds b { font-weight: 600; color: var(--fg); }
 .odds--b, .flip .odds--w { bottom: auto; top: 0; }
 .flip .odds--b { top: auto; bottom: 0; }
+@media (max-width: 1100px) { .odds { right: calc(100% + 4px); } } /* поле слева узкое */
 .eval { position: relative; height: var(--size); border-radius: 8px; overflow: hidden; background: #1b1b1b; box-shadow: 0 0 0 1px var(--line); }
 .eval i { position: absolute; inset: 0; background: #fff; transform: scaleY(var(--w, .5)); transform-origin: bottom; transition: transform .5s var(--ease); }
 .flip .eval i { transform-origin: top; }
@@ -113,7 +117,7 @@ button { cursor: pointer; }
 @media (hover: hover) { .erasing .sq.grab:hover::before { background: rgb(214 40 30 / .55); } }
 .sq.to::after { content: ""; position: absolute; inset: 36%; border-radius: 50%; background: rgb(27 27 27 / .3); }
 .sq.to.full::after { inset: 4%; background: none; border: 5px solid rgb(27 27 27 / .28); }
-.sq span { position: absolute; font-size: clamp(9px, 1.5vmin, 12px); line-height: 1; font-weight: 500; opacity: .7; pointer-events: none; }
+.sq span { position: absolute; font-size: clamp(10px, 1.5vmin, 12px); line-height: 1; font-weight: 500; opacity: .9; pointer-events: none; }
 .sq .r { top: 5px; left: 5px; }
 .sq .f { bottom: 5px; right: 5px; }
 
@@ -167,7 +171,7 @@ button { cursor: pointer; }
 .mark b { position: absolute; border-radius: 50%; background: var(--b); box-shadow: 0 1px 4px rgb(0 0 0 / .35); width: 40%; height: 40%; top: 3px; right: 3px; }
 /* Короткая тень под символом */
 .mark svg, .moves em svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 .06em 0 rgb(0 0 0 / .35)); }
-.mark span { position: absolute; bottom: calc(100% + 6px); left: 50%; translate: -50% 0; padding: 4px 11px; border-radius: 20px; background: #fff; color: #1b1b1b; box-shadow: 0 2px 8px rgb(0 0 0 / .25); font: 600 13px/18px "Inter Tight", system-ui, sans-serif; white-space: nowrap; opacity: 0; }
+.mark span { position: absolute; bottom: calc(100% + 6px); left: 50%; translate: -50% 0; padding: 4px 11px; border-radius: 20px; background: #fff; color: #1b1b1b; box-shadow: 0 2px 8px rgb(0 0 0 / .25); font: 600 14px/18px "Inter Tight", system-ui, sans-serif; white-space: nowrap; opacity: 0; }
 .mark.below span { bottom: auto; top: calc(100% + 6px); }
 .mark.first span { left: 4px; translate: 0; }
 .mark.last-col span { left: auto; right: 4px; translate: 0; }
@@ -179,7 +183,8 @@ button { cursor: pointer; }
 .promo { position: absolute; inset: 0; z-index: 8; display: grid; place-content: center; background: rgb(10 10 10 / .5); }
 .promo div { display: flex; gap: 4px; padding: 8px; border-radius: 16px; background: #f1f1ef; }
 .promo button { width: calc(var(--size) / 6.5); aspect-ratio: 1; border: 0; border-radius: 10px; background: center / 88% no-repeat; }
-.promo button:hover, .promo button:focus-visible { background-color: #dcdcd7; }
+.promo button:focus-visible { background-color: #dcdcd7; }
+@media (hover: hover) { .promo button:hover { background-color: #dcdcd7; } }
 
 /* Конфетти при победе и проигрыше */
 .salute { position: fixed; inset: 0; z-index: 20; width: 100%; height: 100%; pointer-events: none; }
@@ -187,7 +192,7 @@ button { cursor: pointer; }
 /* Панель */
 .panel { display: flex; flex-direction: column; min-width: 0; height: var(--size); min-height: 368px; grid-area: 1 / 2; margin-top: calc(var(--strip) + 8px); }
 .tag { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; color: var(--fg-64); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.alert { padding: 0 10px; border-radius: 20px; background: var(--danger); color: var(--on-danger); font-size: 13px; font-weight: 600; }
+.alert { padding: 0 10px; border-radius: 20px; background: var(--danger); color: var(--on-danger); font-size: 14px; font-weight: 600; }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: #34c759; }
 .busy .dot { background: var(--fg-64); animation: pulse 1s infinite alternate; }
 .failed .dot { background: var(--danger); }
@@ -205,59 +210,73 @@ h1 { font-size: 34px; line-height: 1.1; font-weight: 500; letter-spacing: -.035e
 .hint + .hint, .bar button:not([hidden]) ~ button { border-left: 1px solid var(--line); }
 .hints.top { grid-area: top; }
 .hint {
-  display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; column-gap: 10px;
+  display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; column-gap: 8px;
   width: 100%; height: var(--strip); padding: 0 12px; text-align: left;
   border: 0; background: var(--soft); outline-offset: -2px;
   transition: background .2s;
 }
 @media (hover: hover) { button.hint:hover, .bar button:hover:not(:disabled, [aria-pressed="true"]) { background: var(--soft-hover); } }
 button.hint:active, .bar button:active:not(:disabled, [aria-pressed="true"]) { background: var(--line); }
-.hint__n { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: #fff; font-size: 12px; line-height: 1; font-weight: 600; }
+.hint__n { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: #fff; font-size: 12px; line-height: 1; font-weight: 600; }
 /* Ход с оценкой на одной базовой линии */
-.hint__line { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
-.hint__san { font-size: 16px; line-height: 20px; font-weight: 500; letter-spacing: -.02em; }
-.hint__score { font-size: 13px; line-height: 20px; color: var(--fg-64); font-variant-numeric: tabular-nums; }
+.hint__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; white-space: nowrap; }
+.hint__san { font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: -.02em; }
+.hint__score { font-size: 12px; line-height: 20px; color: var(--fg-64); font-variant-numeric: tabular-nums; }
 .hint--wait .hint__n { opacity: .35; }
 .hint--wait b { display: block; height: 12px; margin: 4px 0; width: 56px; border-radius: 6px; background: var(--line); animation: pulse .8s infinite alternate; }
 
 .note { margin-top: 12px; font-size: 14px; line-height: 20px; color: var(--fg-72); }
 .note .pill { margin-top: 12px; display: block; }
 .row { display: grid; gap: 8px; margin-top: 20px; }
-.row--go { grid-template-columns: 1fr auto; margin-top: 12px; }
+.row--go { grid-template-columns: minmax(0, 1fr) auto; margin-top: 12px; }
 .row .pill { padding: 0 10px; }
 .row--go .pill { padding: 0 24px; }
+#done { display: flex; align-items: center; justify-content: center; gap: 6px; }
+#done span { white-space: normal; line-height: 18px; }
+#done svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
-.bar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-radius: 12px; overflow: hidden; }
-.bar button { display: grid; place-items: center; align-content: center; gap: 2px; height: 44px; padding: 0; border: 0; background: var(--soft); outline-offset: -2px; font-size: 14px; font-weight: 500; transition: background .2s; }
+.bar { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-radius: 12px; overflow: hidden; }
+/* Значок и подпись всегда в одну строку */
+.bar button { display: grid; grid-auto-flow: column; place-items: center; place-content: center; gap: 6px; white-space: nowrap; height: 44px; padding: 0; border: 0; background: var(--soft); outline-offset: -2px; font-size: 14px; line-height: 16px; font-weight: 500; transition: background .2s; }
+/* Обычно подпись в одну строку; если читатель раздвинул буквы, переносится, а не режется */
+.bar button > span { white-space: normal; }
 .bar button > * { transition: opacity .2s; }
 .bar button:disabled { cursor: default; }
 .bar button:disabled > * { opacity: .35; }
 #erase[aria-pressed="true"] { background: var(--danger); color: var(--on-danger); }
 .bar button[aria-pressed="true"] { background: var(--fg); color: var(--on-fg); }
-.bar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.bar--setup { margin-top: var(--space); flex: none; }
-.bar--nav button { grid-auto-flow: column; justify-content: center; gap: 4px; font-size: 13px; line-height: 16px; white-space: nowrap; }
-.bar--nav svg { width: 18px; height: 18px; }
-#setup button, #botModes button, #botBack { grid-auto-flow: column; justify-content: center; gap: 6px; white-space: nowrap; }
-#setup svg, #botModes svg, #botBack svg { width: 18px; height: 18px; }
-#playBot:not([hidden]) ~ #openReview svg { display: none; } /* на главном экране кнопки без значков */
+:where(.bar, .tools .pick, .get) svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.bar--setup { margin-top: var(--space); }
+/* Уровень бота — столбики, как у сигнала связи */
+#botLevels [data-level] svg { stroke-width: 3; }
+#botLevels .off { opacity: .3; }
+.bar--nav button { gap: 4px; }
 
 /* Настройки строками: название слева, значение справа */
 .list { margin-top: var(--space); }
-#play .list { margin-top: 8px; } /* у строки своя высота, вместе с ней отступ общий */
 .line { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 48px; padding: 0; border: 0; background: none; font-size: 14px; text-align: left; }
 .line + .line { border-top: 1px solid var(--line); }
 .line > span { color: var(--fg-64); }
-/* С ботом строка читается как афиша: моя сторона — vs — имя соперника */
-#foe:not([hidden]) { display: contents; }
-#foe span { margin-inline: auto; color: var(--fg-64); }
-#foe b { display: flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 18px; background: var(--soft); font-weight: 550; white-space: nowrap; }
-#side:has(#foe:not([hidden])) > #sideName { margin-right: 12px; }
+/* Вопрос над кнопками выбора */
+.ask { margin-top: var(--space); font-size: 16px; line-height: 24px; font-weight: 600; text-wrap: pretty; }
+.ask:not([hidden]) ~ .bar--setup { margin-top: 8px; }
+#botSides .man { width: 22px; height: 22px; }
 #bot + .bar { margin-top: 8px; }
 #bot:not([hidden]) + .bar { margin-top: var(--space); }
 #bot:not([hidden]):has(#botCoach[hidden]) + .bar { margin-top: 8px; }
+/* Сторона и время на ход рядом: подпись сверху, переключатель под ней */
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.pair .line { flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; height: auto; border: 0; font-size: 14px; line-height: 18px; }
+.pair .line .pick { width: 100%; }
+#prefs:not([hidden]) ~ .bar--nav { margin-top: 12px; }
+@media (min-width: 1001px), (min-width: 920px) and (min-height: 481px) {
+  #play h1 { margin-bottom: 0; }
+  #prefs[hidden] ~ #bot { margin-top: 4px; } /* ещё 8 px у самой карточки */
+  #prefs[hidden] ~ #bot[hidden] + .bar, #prefs[hidden] ~ #bot:has(#botCoach[hidden]) + .bar { margin-top: 12px; }
+  #prefs[hidden] ~ #bot:has(#botCoach[hidden]) { margin-top: 0; }
+}
 /* Пара фигур перед названием строки */
-#editor .line > span { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+#editor .line > span { display: flex; align-items: center; gap: 10px; min-width: 0; line-height: 20px; }
 .duo { display: flex; justify-content: center; flex: none; width: 44px; height: 30px; padding: 2px; border-radius: 8px; background: var(--sq-light); }
 .duo img { width: 26px; height: 26px; margin: 0 -4px; }
 #castling .line { border-top: 1px solid var(--line); }
@@ -282,6 +301,10 @@ button.hint:active, .bar button:active:not(:disabled, [aria-pressed="true"]) { b
 
 /* Запись партии: номер, белые, чёрные */
 .moves { list-style: none; padding: 0; margin-top: var(--space); flex: 1; min-height: 64px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; font-size: 14px; }
+/* Ходов ещё нет: говорим, что появится на этом месте */
+#moves:empty { display: grid; align-content: center; justify-items: center; line-height: 20px; text-align: center; color: var(--fg-64); }
+#moves:empty::before { content: "No moves yet"; color: var(--fg); font-weight: 600; }
+#moves:empty::after { content: "Moves will appear here as you play"; }
 .moves li { display: grid; grid-template-columns: 32px calc(50% - 32px) 50%; align-items: center; } /* чёрные — ровно с середины, как кнопки над ними */
 .moves li + li { border-top: 1px solid var(--line); }
 .moves i { font-style: normal; color: var(--fg-64); font-variant-numeric: tabular-nums; }
@@ -299,12 +322,13 @@ button.hint:active, .bar button:active:not(:disabled, [aria-pressed="true"]) { b
 @media (hover: hover) { .moves button:not([aria-current]):hover { background: var(--soft); } }
 
 .credit { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 var(--pad) calc(16px + env(safe-area-inset-bottom)); font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-64); }
-.credit a { color: var(--fg); font-weight: 600; text-decoration: none; text-underline-offset: 3px; }
+.credit a { position: relative; color: var(--fg); font-weight: 600; text-decoration: none; text-underline-offset: 3px; }
 @media (hover: hover) { .credit a:hover { text-decoration: underline; } }
 /* Ссылка на расширение — только на компьютере: на телефоне его не поставить */
+.credit a::after { content: ""; position: absolute; inset: -8px -4px; } /* попасть пальцем проще, вид тот же */
 .credit .get { display: none; margin-left: 12px; padding-left: 16px; border-left: 1px solid var(--line); color: inherit; font-weight: 400; text-decoration: none; transition: color .2s; }
-@media (hover: hover) and (pointer: fine) and (min-width: 920px) { .credit .get { display: inline; } .credit .get:hover { color: var(--fg); text-decoration: underline; } }
-@media (max-width: 540px) { .credit { font-size: 11px; letter-spacing: .02em; white-space: nowrap; } }
+@media (hover: hover) and (pointer: fine) and (min-width: 920px) { .credit .get { display: inline-flex; align-items: center; gap: 4px; } .credit .get svg { width: 14px; height: 14px; } .credit .get:hover { color: var(--fg); text-decoration: underline; } }
+@media (max-width: 540px) { .credit { white-space: nowrap; } }
 
 /* Редактор */
 .palette { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 8px; border-radius: 12px; background: var(--sq-light); margin-bottom: 12px; }
@@ -324,26 +348,27 @@ button.hint:active, .bar button:active:not(:disabled, [aria-pressed="true"]) { b
 .bar .main:active:not(:disabled) { background: var(--fg-72); }
 .bar .main:disabled { background: var(--soft); color: var(--fg-64); opacity: .6; }
 #review .bar { margin-top: var(--space); }
-#review .bar button { grid-auto-flow: column; justify-content: center; gap: 4px; height: 40px; white-space: nowrap; }
-#review .bar svg { width: 18px; height: 18px; }
+#review .bar button { height: 40px; }
 
 .tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: center; }
-#review .tools .bar { margin: 0; }
-#review .tools .bar button, .tools .pick span { font-size: 13px; }
-#review .tools .bar button { height: 36px; }
+#review .tools .bar { margin: 0; grid-template-columns: 5fr 4fr; } /* Load game длиннее, чем Close */
+#review .tools .bar button, .tools .pick span { font-size: 12px; } /* четыре подписи в ряд */
+#review .tools .bar button { height: 36px; gap: 4px; }
+.tools .pick span { grid-auto-flow: column; place-content: center; gap: 4px; }
+.tools svg { width: 16px; height: 16px; }
 .tools .pick { width: auto; }
 .tools .pick span { padding: 0; }
 
 /* Пояснение к ходу: оценка, вывод, счёт и одна-две строки текста. Высота постоянна, кнопки не прыгают */
 .coach { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-content: start; align-items: center; gap: 4px 8px; min-height: 84px; padding: 8px 12px; border-radius: 12px; background: #fff; color: #1b1b1b; box-shadow: inset 0 0 0 1px var(--line); }
-.coach b { font-size: 15px; line-height: 24px; font-weight: 600; }
+.coach b { font-size: 16px; line-height: 24px; font-weight: 600; }
 /* Значка ещё нет: заголовок стоит по левому краю, вровень с текстом */
 .coach > :first-child:empty { display: none; }
 .coach > :empty + b { grid-column: 1 / 3; }
 .coach em { display: block; width: 24px; height: 24px; border-radius: 50%; }
 .coach__score { padding: 0 8px; border-radius: 6px; background: #1b1b1b; color: #fff; font-size: 12px; line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 #coachText, #botText { grid-column: 1 / -1; font-size: 14px; line-height: 20px; color: rgb(27 27 27 / .76); }
-#review .bar--steps button { height: 32px; font-size: 13px; }
+#review .bar--steps button { height: 32px; }
 .bar--load { grid-template-columns: 1fr 1fr; }
 .coach em svg, .report em svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 .06em 0 rgb(0 0 0 / .35)); }
 
@@ -397,14 +422,20 @@ progress::-moz-progress-bar { background: var(--m1); }
 /* Бот: вид партии, под ним слова тренера. */
 #botCoach { min-height: 64px; margin-top: 8px; }
 /* Главная кнопка ряда */
-#playBot { background: var(--accent); color: #fff; }
-@media (hover: hover) { .bar #playBot:hover { background: #166638; } }
-.bar #playBot:active { background: #11522d; }
+/* Разбор и расстановка рядом, под ними Practice во всю ширину и с пояснением. */
+#setup:has(#playBot:not([hidden])) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; border-radius: 0; overflow: visible; }
+#setup:has(#playBot:not([hidden])) button { border: 0; border-radius: 12px; outline-offset: 0; }
+#setup #playBot { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr) auto; justify-items: start; place-content: center stretch; gap: 12px; height: auto; min-height: 56px; padding: 8px 16px; font-size: 16px; line-height: 20px; font-weight: 600; text-align: left; }
+#playBot small { display: block; font-size: 14px; line-height: 18px; font-weight: 400; }
+#setup #playBot svg:first-child { width: 24px; height: 24px; }
+#setup #playBot { background: var(--go); color: var(--on-go); }
+@media (hover: hover) { #setup #playBot:hover { background: color-mix(in srgb, var(--go), var(--on-go) 8%); } }
+#setup #playBot:active { background: color-mix(in srgb, var(--go), var(--on-go) 16%); }
 
 #review-load label[for] { display: block; margin-top: 8px; font-size: 14px; line-height: 20px; color: var(--fg-64); }
 textarea { display: block; width: 100%; margin-top: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: inherit; font: inherit; font-size: 14px; line-height: 20px; resize: vertical; }
 /* Что распознано: значок, вывод и подробность. Место занято всегда, кнопки не прыгают */
-.found { --tone: var(--fg-64); display: grid; align-content: center; min-height: 56px; margin-top: 8px; font-size: 13px; line-height: 18px; color: var(--fg-64); }
+.found { --tone: var(--fg-64); display: grid; align-content: center; min-height: 56px; margin-top: 8px; font-size: 14px; line-height: 18px; color: var(--fg-64); }
 .found:is(.ok, .busy, .bad) { grid-template-columns: 32px minmax(0, 1fr); column-gap: 12px; }
 .found.ok { --tone: var(--m1); }
 .found.bad { --tone: var(--danger); }
@@ -421,12 +452,14 @@ textarea { display: block; width: 100%; margin-top: 8px; padding: 8px 12px; bord
 textarea { transition: border-color .2s; }
 textarea:focus-visible { outline-offset: -1px; } /* ложится на рамку: обводка одна */
 textarea:has(+ .found.ok) { border-color: var(--m1); }
-.tip { margin: 8px 0; font-size: 13px; line-height: 18px; color: var(--fg-64); }
+/* Без одинокого слова в последней строке */
+:is(.tip, .help, .note, .found, #headline, #coachText, #botText) { text-wrap: pretty; }
+.tip { margin: 8px 0; font-size: 14px; line-height: 18px; color: var(--fg-64); }
 /* Перед подсказкой — лампочка: это совет, а не результат */
 .tip, .found:not(.ok, .busy, .bad), .help:not(.on, .erase) { display: flex; align-items: center; gap: 10px; }
 :is(.tip, .found:not(.ok, .busy, .bad), .help:not(.on, .erase, :empty))::before { content: ""; flex: none; width: 22px; height: 22px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 17c0-1.8-.8-2.6-1.7-3.6a6 6 0 1 1 9.4 0c-.9 1-1.7 1.8-1.7 3.6ZM9.8 20h4.4'/%3E%3C/svg%3E") center / contain no-repeat; }
 
-@media (max-width: 1100px) { :root { --panel: 350px; --gap: 32px; } .hint { column-gap: 8px; padding: 0 8px; } }
+@media (max-width: 1100px) { #review .tools .bar button, .tools .pick span { gap: 3px; font-size: 12px; } .tools svg { width: 14px; height: 14px; } :root { --panel: 350px; --gap: 32px; } .hint { column-gap: 8px; padding: 0 8px; } }
 
 /* Планшет и телефон: доска сверху, всё остальное под ней. Высота в svh: доска не прыгает, когда прячется адресная строка */
 @media (max-width: 919px), (max-width: 1000px) and (max-height: 480px) {
@@ -443,7 +476,7 @@ textarea:has(+ .found.ok) { border-color: var(--m1); }
   .boardwrap { grid-area: auto; grid-template: "eval" 20px "board" auto "bottom" auto / minmax(0, 1fr); gap: 8px; justify-items: center; }
   /* Шансы и шкала одной строкой: своя сторона слева */
   .scale { display: flex; align-items: center; gap: 8px; width: var(--size); }
-  .odds, .flip .odds { position: static; display: flex; gap: 4px; font-size: 13px; line-height: 20px; }
+  .odds, .flip .odds { position: static; display: flex; gap: 4px; font-size: 14px; line-height: 20px; }
   .odds--b, .flip .odds--w { flex-direction: row-reverse; order: 1; }
   .flip .odds--b { flex-direction: row; order: -1; }
   .eval { flex: 1; height: 6px; border-radius: 3px; }
@@ -455,12 +488,11 @@ textarea:has(+ .found.ok) { border-color: var(--m1); }
   /* Подсказки всегда под доской, одной строкой */
   .hints, .hints.top { grid-area: bottom; width: 100%; min-height: var(--strip); }
   .hint { grid-template-columns: 18px minmax(0, 1fr); column-gap: 6px; padding: 0 6px; }
-  .hint__line { gap: 5px; }
-  .hint__n { width: 18px; height: 18px; font-size: 11px; }
-  .hint__san { font-size: 15px; line-height: 18px; }
+  .hint__line { column-gap: 5px; }
+  .hint__san { font-size: 16px; line-height: 18px; }
   .hint__san.long { font-size: 12px; }
-  .hint__san.long + .hint__score { margin-left: -2px; font-size: 11px; }
-  .hint__score { font-size: 12px; line-height: 18px; }
+  .hint__san.long + .hint__score { margin-left: -2px; }
+  .hint__score { line-height: 18px; }
 
   .panel { grid-area: auto; height: auto; min-height: 0; margin-top: var(--space); }
   #play { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
@@ -470,22 +502,14 @@ textarea:has(+ .found.ok) { border-color: var(--m1); }
   h1, #editor h1 { font-size: 22px; line-height: 28px; letter-spacing: -.025em; }
   #editor h1 { margin-bottom: 8px; }
   .bar button { height: 40px; }
-  .line { height: 48px; font-size: 15px; }
+  .line { height: 48px; font-size: 16px; }
   .line .pick { width: 176px; }
-  #side:has(#foe:not([hidden])) .pick { width: min(176px, 50% - 6px); }
-  /* На телефоне подписи «I play» в этой строке тесно: она остаётся для чтения с экрана */
-  #side:has(#foe:not([hidden])) > #sideName { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .pick span { padding: 0; }
   /* Кнопки компактные, но зона нажатия — вся высота строки */
   .pick input { inset: -8px 0; height: 48px; }
-  /* Сторона и время на ход — рядом: подпись сверху, переключатель под ней. С ботом времени нет, сторона во всю ширину */
-  #play:not(:has(> .list[hidden])) > :is(#side, .list) { grid-row: var(--pair, 2); width: calc(50% - 6px); margin-top: 8px; }
-  #play > .list { justify-self: end; }
-  #play:not(:has(> .list[hidden])) :is(#side, #time) { flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; height: auto; font-size: 13px; line-height: 18px; }
-  #play:not(:has(> .list[hidden])) :is(#side, #time) .pick { width: 100%; font-size: 14px; }
-  #play:not(:has(> .list[hidden])) > .bar--nav { margin-top: 12px; }
-  .moves { order: 1; min-height: 0; max-height: 205px; margin-top: var(--space); font-size: 15px; overscroll-behavior: contain; }
-  .moves:empty { display: none; }
+  .pair { margin-top: 8px; }
+  .moves { order: 1; min-height: 0; max-height: 205px; margin-top: var(--space); font-size: 16px; overscroll-behavior: contain; }
+  #moves:empty { display: none; }
   .moves button { height: 36px; }
 
   .palette button { min-height: 40px; }
@@ -500,19 +524,23 @@ textarea:has(+ .found.ok) { border-color: var(--m1); }
 @media (max-width: 540px) {
   :root { --pad: 12px; }
   .stage { --size: min(100vw - 2 * var(--pad), max(100svh - 176px, 280px)); }
-  /* Кнопки узкие: значок над подписью, ей достаётся вся ширина */
-  .bar--nav button, #botModes button, #playBot[hidden] ~ button { grid-auto-flow: row; gap: 2px; height: 48px; font-size: 12px; line-height: 16px; }
-  #botModes button, #playBot[hidden] ~ button { font-size: 13px; }
-  #botBack svg { display: none; }
+  /* Кнопки узкие: значок и подпись чуть мельче, чтобы стоять в одну строку */
+  .bar button { gap: 4px; }
+  .bar svg { width: 16px; height: 16px; }
+  #review .tools .bar button, .tools .pick span { font-size: 12px; }
+  .tools svg { width: 14px; height: 14px; }
 }
-@media (max-width: 360px) { .bar--setup button { font-size: 13px; letter-spacing: -.01em; } }
+@media (max-width: 380px) {
+  .bar button, #review .tools .bar button, .tools .pick span { gap: 3px; font-size: 12px; }
+  .bar svg, .tools svg { width: 14px; height: 14px; }
+}
+@media (max-width: 345px) { .tools svg { display: none; } } /* в четверти такого экрана место только подписи */
 @media (max-width: 370px) { #editor .pick { width: 120px; } .duo { width: 40px; } #editor .line > span { gap: 8px; font-size: 14px; } }
 /* Длинный ход и оценка рядом не помещаются: важнее ход */
-@media (max-width: 380px) { .hint__san.long + .hint__score { display: none; } }
+@media (max-width: 380px) { .hint__san { font-size: 14px; } .hint__san.long + .hint__score { display: none; } }
 @media (max-width: 345px) {
   .hint__n { width: 16px; height: 16px; }
   .hint { grid-template-columns: 16px minmax(0, 1fr); padding: 0 6px; }
-  .hint__san { font-size: 14px; }
 }
 /* Телефон горизонтально: доска во всю высоту слева и остаётся на месте, справа прокручивается панель */
 @media (max-width: 1000px) and (max-height: 480px) and (orientation: landscape) {
@@ -528,20 +556,26 @@ textarea:has(+ .found.ok) { border-color: var(--m1); }
   .scale { grid-row: 1; height: 36px; margin-right: 88px; }
   .hints, .hints.top { grid-row: 2; margin-top: 8px; }
   .panel { grid-row: 3; }
+  /* Панель уже половины экрана: кнопки мельче, как на узком телефоне */
+  .bar button, #review .tools .bar button, .tools .pick span { gap: 3px; font-size: 12px; }
+  .bar svg, .tools svg { width: 14px; height: 14px; }
+  .hint__san { font-size: 14px; }
 }
+@media (max-width: 700px) and (max-height: 480px) and (orientation: landscape) { .hint { column-gap: 4px; padding: 0 4px; } .hint__line { column-gap: 4px; } .tools svg { display: none; } }
+/* Самый маленький телефон горизонтально: в узкой панели место только подписям */
+@media (max-width: 620px) and (max-height: 480px) and (orientation: landscape) { .bar svg, .tools svg { display: none; } }
 /* Доска сверху: над ней одна шапка — кто ходит, под ним глубина, справа тема.
    Панель «растворяется», её части становятся строками сцены */
 @media (max-width: 919px) and (min-height: 481px), (max-width: 919px) and (orientation: portrait) {
   .stage { grid-template: 28px 20px auto / minmax(0, 1fr) auto; padding-top: calc(12px + env(safe-area-inset-top)); padding-inline: max(var(--pad), (100vw - var(--size)) / 2); }
-  #play, #editor { display: contents; --pair: 4; }
+  #play, #editor { display: contents; }
   #review { display: contents; }
   #play > *, #editor > *, #review > * { grid-column: 1 / -1; }
   .topbar { grid-area: 1 / 2 / 3 / 3; align-self: center; height: auto; }
   #play h1 { grid-area: 1 / 1; margin: 0; }
-  #play .tag { grid-area: 2 / 1; justify-self: start; font-size: 13px; }
+  #play .tag { grid-area: 2 / 1; justify-self: start; }
   #editor h1, #review h1 { grid-area: 1 / 1 / 3 / 2; align-self: center; margin: 0; }
   .boardwrap { grid-area: 3 / 1 / 4 / 3; margin-top: 16px; row-gap: 12px; }
-  #side { margin-top: 8px; }
   .palette { margin-top: 12px; }
   #review > :is(form, #review-wait, .tools) { margin-top: calc(var(--space) - 12px); } /* 12 px уже дала доска */
 }

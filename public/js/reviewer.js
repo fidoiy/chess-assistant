@@ -125,7 +125,7 @@ export class Reviewer {
     } else if (found) this.accept(found);
     else if (error) this.say('bad', 'This can’t be opened', error);
     else this.say('', '', 'On Chess.com: open the finished game, Share, PGN, copy the text.');
-    if (!found?.fen) $('reviewGo').textContent = 'Review game';
+    if (!found?.fen) $('reviewGoText').textContent = 'Review game';
   }
 
   /** Партия по ссылке: скачивается один раз, кнопка «Review game» берёт уже готовую. */
@@ -143,7 +143,7 @@ export class Reviewer {
   }
 
   accept(found, what) {
-    $('reviewGo').textContent = found.fen ? 'Show best moves' : 'Review game';
+    $('reviewGoText').textContent = found.fen ? 'Show best moves' : 'Review game';
     if (found.fen) { this.say('ok', 'Position ready', 'It will open on the board.'); return; }
     const count = Math.ceil(found.moves.length / 2);
     this.say('ok', what ? `${what} loaded` : 'Game ready', [
