@@ -45,7 +45,9 @@ jobs:
       # The README links to this file on the published site.
       - run: npm run build:extension && cd dist/extension && zip -qr ../../public/chess-assistant-extension.zip .
       # По этому файлу установленные расширения узнают, что вышла новая версия (extension/update.js)
-      - run: node -e "console.log(JSON.stringify({ version: require('./extension/manifest.json').version }))" > public/extension.json
+      - run: |
+          node -e "console.log(JSON.stringify({ version: require('./extension/manifest.json').version }))" > public/extension.json
+          cat public/extension.json
       - uses: actions/upload-pages-artifact@v5
         with:
           path: public
