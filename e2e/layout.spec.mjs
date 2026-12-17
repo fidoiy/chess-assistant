@@ -1,4 +1,4 @@
-import { box, expect, hints, open, settled, test } from './helpers.mjs';
+import { box, expect, hints, open, press, settled, square, test } from './helpers.mjs';
 
 const GAME = ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'g8f6', 'f3g5', 'd7d5', 'e4d5', 'f6d5'];
 const near = (a, b, what) => expect(Math.abs(a - b), `${what}: ${a} и ${b}`).toBeLessThanOrEqual(1);
@@ -33,13 +33,8 @@ test('партия помещается на экране и стоит по с�
   near(board.width, board.height, 'доска квадратная');
   const theme = await box(page, '#theme');
   const [side, time] = [await box(page, '#side .pick'), await box(page, '#time .pick')];
-  if (isDesktop(viewport)) {
-    near(side.left, time.left, 'переключатели слева');
-    near(side.right, time.right, 'переключатели справа');
-  } else {
-    near(side.top, time.top, 'переключатели в одну линию');
-    near(side.width, time.width, 'переключатели одной ширины');
-  }
+  near(side.top, time.top, 'переключатели в одну линию');
+  near(side.width, time.width, 'переключатели одной ширины');
   const nav = await box(page, '#play .bar--nav');
   near((await box(page, '#moves li:first-child button:last-child')).left, nav.left + nav.width / 2, 'колонка чёрных с середины');
   if (isPortrait(viewport)) {
@@ -61,6 +56,70 @@ test('партия помещается на экране и стоит по с�
     near(theme.top, board.top, 'переключатель темы вровень с доской');
   }
   if (isDesktop(viewport)) near((await box(page, '#setup')).bottom, board.bottom, 'низ панели');
+});
+
+test('на компьютере пустое место подписано, с первым ходом подпись уходит', async ({ page, viewport }) => {
+  await open(page);
+  const hint = () => page.locator('#moves').evaluate((e) => getComputedStyle(e, '::after').content);
+  if (!isDesktop(viewport)) return expect(page.locator('#moves')).toBeHidden(); // на телефоне места под списком нет
+  expect(await hint()).toContain('Moves will appear here');
+  const moves = await box(page, '#moves');
+  expect(moves.top).toBeGreaterThan((await box(page, '#play .bar--nav')).bottom);
+  expect(moves.bottom).toBeLessThan((await box(page, '#setup')).top);
+  for (const sq of ['e2', 'e4']) await press(page, square(page, sq));
+  await expect(page.locator('#moves button')).toHaveText(['e4']);
+  expect(await hint()).toBe('none');
+});
+
+test('значок и подпись кнопки в одну строку на любой ширине', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'ширину меняем на компьютере');
+  await open(page, { moves: GAME });
+  const check = async (name) => {
+    for (const [width, height] of [[320, 700], [360, 800], [375, 812], [384, 832], [390, 844], [430, 932], [768, 1024], [920, 700], [1280, 720], [568, 320], [667, 375], [720, 450], [844, 390]]) {
+      await page.setViewportSize({ width, height });
+      await settled(page);
+      expect(await page.evaluate(() => {
+        const out = [];
+        const mid = (e) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+        for (const b of document.querySelectorAll('.bar button, .tools .pick span')) {
+          if (!b.getClientRects().length) continue;
+          const text = b.textContent.trim();
+          const svg = b.querySelector('svg, img');
+          if (!svg) out.push(`${text}: нет значка`);
+          const label = b.querySelector('span');
+          if (svg?.getClientRects().length && label && Math.abs(mid(svg) - mid(label)) > 1.5) out.push(`${text}: не в одну строку`);
+          if (label && label.getBoundingClientRect().height > (b.querySelector('small') ? 2.6 : 1.8) * parseFloat(getComputedStyle(label).fontSize)) out.push(`${text}: подпись в две строки`);
+          const g = document.createRange(); g.selectNodeContents(b);
+          const [r, box] = [g.getBoundingClientRect(), b.getBoundingClientRect()];
+          if (r.left < box.left + 2 || r.right > box.right - 2) out.push(`${text}: тесно`);
+        }
+        return out;
+      }), `${name}, ${width}×${height}`).toEqual([]);
+      // Ход и оценка подсказки — в одну строку (на 568 места хватает только в две)
+      if (width !== 568) expect(await page.locator('.hint__line').evaluateAll((all) => all.filter((e) => e.offsetHeight > 24).map((e) => e.textContent)), `подсказки: ${name}, ${width}`).toEqual([]);
+    }
+  };
+  await check('игра');
+  await page.locator('#playBot').click();
+  await check('режимы');
+  await page.locator('[data-mode="practice"]').click();
+  await check('уровни');
+  await page.locator('[data-level="easy"]').click();
+  await check('сторона');
+  await page.locator('[data-side="w"]').click();
+  await check('бот');
+  await page.locator('#botStop').click();
+  await page.locator('#edit').click();
+  await page.locator('#erase').click();
+  await check('редактор');
+  await page.locator('#cancel').click();
+  await page.locator('#openReview').click();
+  await expect(page.locator('#review-report')).toBeVisible({ timeout: 40_000 });
+  await check('отчёт');
+  await page.locator('#reviewStart').click();
+  await check('ходы');
+  await page.locator('#reviewOther').click();
+  await check('загрузка');
 });
 
 test('подсказки в одну строку, даже длинные ходы', async ({ page }) => {
@@ -106,4 +165,91 @@ test('шах не сдвигает доску', async ({ page }) => {
   await expect(page.locator('#alert')).toBeHidden();
   await page.evaluate(() => scrollTo(0, 0));
   near((await box(page, '#board')).top, top, 'верх доски');
+});
+
+/** Весь видимый текст: размер, контраст с фоном, не вылез ли из кнопки. */
+const texts = (page) => page.evaluate(() => {
+  const g = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const rgba = (color) => { g.clearRect(0, 0, 1, 1); g.fillStyle = color; g.fillRect(0, 0, 1, 1); const d = [...g.getImageData(0, 0, 1, 1).data]; d[3] /= 255; return d; };
+  const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3]));
+  const lum = (c) => { const [r, gr, b] = c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * gr + 0.0722 * b; };
+  const out = [];
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const text = walk.currentNode.data.trim();
+    const e = walk.currentNode.parentElement;
+    if (!text || e.closest('script, svg, .mark') || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const range = document.createRange(); range.selectNodeContents(walk.currentNode);
+    const r = range.getBoundingClientRect();
+    if (r.width < 2) continue;
+    let alpha = 1;
+    const layers = [];
+    for (let x = e; x; x = x.parentElement) {
+      const s = getComputedStyle(x);
+      alpha *= s.opacity;
+      const c = rgba(s.backgroundColor);
+      if (c[3]) layers.push(c);
+      if (c[3] === 1) break;
+    }
+    const bg = layers.reverse().reduce((under, c) => over(c, under), [255, 255, 255]);
+    const ink = rgba(getComputedStyle(e).color); ink[3] *= alpha;
+    const [a, b] = [lum(over(ink, bg)), lum(bg)].sort((x, y) => y - x);
+    const box = e.closest('button')?.getBoundingClientRect();
+    out.push({
+      text, size: parseFloat(getComputedStyle(e).fontSize), coord: !!e.closest('.sq'), disabled: !!e.closest(':disabled'),
+      contrast: (a + 0.05) / (b + 0.05), cut: !!box && (r.left < box.left || r.right > box.right || r.top < box.top - 1 || r.bottom > box.bottom + 1),
+    });
+  }
+  return out;
+});
+
+test('текст: только размеры из шкалы, хорошо виден, не режется при широких интервалах', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'ширину меняем на компьютере');
+  test.setTimeout(120_000);
+  await open(page, { moves: GAME });
+  const check = async (name) => {
+    for (const colorScheme of ['light', 'dark']) {
+      await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, colorScheme);
+      for (const [width, height] of [[320, 700], [390, 844], [720, 450], [920, 700], [1440, 900]]) {
+        await page.setViewportSize({ width, height });
+        await settled(page);
+        const at = `${name}, ${width}, ${colorScheme}`;
+        const all = await texts(page);
+        expect([...new Set(all.filter((t) => (t.coord ? t.size < 10 : ![12, 14, 16, 22, 34].includes(t.size))).map((t) => `${t.text} ${t.size}`))], `размеры: ${at}`).toEqual([]);
+        expect([...new Set(all.filter((t) => !t.disabled && t.contrast < 4.5).map((t) => `${t.text} ${t.contrast.toFixed(2)}`))], `контраст: ${at}`).toEqual([]);
+        if (colorScheme === 'dark') continue;
+        // Пользователь раздвинул буквы, слова и строки (WCAG 1.4.12)
+        await page.evaluate(() => {
+          const style = document.createElement('style');
+          style.id = 'spacing';
+          style.textContent = '* { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important; }';
+          document.head.append(style);
+        });
+        const cut = (await texts(page)).filter((t) => t.cut).map((t) => t.text);
+        if (await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)) cut.push('страница шире экрана');
+        await page.evaluate(() => document.getElementById('spacing').remove());
+        expect(cut, `обрезано при широких интервалах: ${at}`).toEqual([]);
+      }
+    }
+  };
+  await expect(hints(page)).toHaveCount(3);
+  await check('игра');
+  await page.locator('#playBot').click();
+  await page.locator('[data-mode="practice"]').click();
+  await check('уровни');
+  await page.locator('[data-level="easy"]').click();
+  await check('сторона');
+  await page.locator('[data-side="w"]').click();
+  await check('бот');
+  await page.locator('#botStop').click();
+  await page.locator('#edit').click();
+  await check('редактор');
+  await page.locator('#cancel').click();
+  await page.locator('#openReview').click();
+  await expect(page.locator('#review-report')).toBeVisible({ timeout: 40_000 });
+  await check('отчёт');
+  await page.locator('#reviewStart').click();
+  await check('ходы');
+  await page.locator('#reviewOther').click();
+  await check('загрузка');
 });

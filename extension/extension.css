@@ -1,8 +1,34 @@
 /* Отличия панели расширения от сайта */
 
+/* Предупреждение при первом запуске (consent.js): до согласия на странице только оно */
+html:not([data-accepted]) body > :not(.risk) { display: none !important; }
+.risk { --warn: #b45309; --sign: #f5a800; margin: auto; width: 100%; max-width: 400px; padding: 24px; }
+[data-theme="dark"] .risk { --warn: #ffcf5c; }
+/* Ступени текста: 34 — заголовок, 22 — Warning, 17 — главное, 15 — пояснение. Значки сдвинуты на свои поля, чтобы рисунок стоял вровень с заголовком */
+.risk svg { width: 24px; height: 24px; margin-left: -3px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.risk li { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 8px; }
+.risk header { display: flex; align-items: center; gap: 8px; color: var(--warn); }
+.risk header svg { width: 36px; height: 36px; stroke: #1b1b1b; stroke-width: 2.2; }
+.risk .sign { fill: var(--sign); stroke: var(--sign); stroke-width: 3; }
+.risk header strong { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -.02em; }
+.risk b { font-size: 17px; line-height: 24px; font-weight: 600; letter-spacing: -.01em; }
+.risk h1 { margin: 12px 0 28px; font-size: min(34px, 9.4vw); line-height: 1.12; font-weight: 600; letter-spacing: -.035em; white-space: nowrap; }
+.risk ul { display: grid; gap: 20px; padding: 0; list-style: none; }
+.risk li svg { grid-row: 1 / 3; color: var(--danger); }
+.risk .fine svg { color: var(--focus); }
+.risk li span { margin-top: 2px; font-size: 15px; line-height: 22px; letter-spacing: .005em; color: var(--fg-72); text-wrap: pretty; }
+.risk footer { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 32px; }
+.risk .pill { display: flex; align-items: center; justify-content: center; gap: 11px; }
+/* Поля внутри значка (24×24, рисунок 12–14) срезаны: иначе значок с текстом стоят правее середины */
+.risk .pill svg { width: 20px; height: 20px; margin: 0 -5px; stroke-width: 2.2; }
+.risk .pill span { position: relative; top: -1px; }
+.risk footer .pill { --fill: var(--accent); border-color: transparent; background: var(--fill); color: #fff; font-size: 17px; font-weight: 600; }
+.risk footer #riskReject { --fill: #c2261c; }
+@media (hover: hover) { .risk footer .pill:hover { background: color-mix(in srgb, var(--fill), #000 14%); } }
+
 /* Бот, расстановка позиции и ссылка на расширение нужны только на сайте */
 #edit, #playBot, .get { display: none !important; }
-#playBot ~ #openReview { border-left: 0; }
+#setup #openReview { grid-column: 1 / -1; } /* без бота это единственная кнопка */
 
 /* Подсказки и запись партии мельче: главное в узкой панели — доска */
 @media (max-width: 919px) {
@@ -31,4 +57,5 @@
 @media (max-width: 919px) and (min-height: 481px), (max-width: 919px) and (orientation: portrait) {
   .stage { grid-template-rows: 28px 20px auto repeat(12, max-content) 1fr; }
   .moves, #review > .moves { grid-row: 16; contain: size; height: auto; min-height: 132px; max-height: none; }
+  #moves:empty { display: grid; min-height: 56px; } /* в высокой панели под кнопками пусто — говорим, что здесь будет */
 }

@@ -12,7 +12,8 @@ const test = base.extend({
     await use(context);
     await context.close();
   },
-  page: async ({ context }, use) => {
+  // Первый запуск: предупреждение ещё не принято.
+  fresh: async ({ context }, use) => {
     const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
     const page = await context.newPage();
     const errors = [];
@@ -22,6 +23,10 @@ const test = base.extend({
     await use(page);
     expect(errors, 'ошибки на странице').toEqual([]);
   },
+  page: async ({ fresh }, use) => {
+    await fresh.locator('#riskAccept').click();
+    await use(fresh);
+  },
 });
 
 const hints = (page) => page.locator('button.hint');
@@ -29,6 +34,46 @@ const tap = async (page, s) => {
   const b = await page.locator(`.sq[data-sq="${s}"]`).boundingBox();
   await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
 };
+
+test('первый запуск: до согласия ничего не работает, согласие запоминается', async ({ fresh }) => {
+  await expect(fresh.locator('.risk strong')).toHaveText('Warning');
+  await expect(fresh.locator('.risk')).toContainText('at your own risk');
+  await expect(fresh.locator('.stage')).toBeHidden();
+  await fresh.waitForTimeout(1000);
+  expect(fresh.workers()).toHaveLength(0); // движок не запущен
+  await expect(fresh.locator('.sq')).toHaveCount(0); // и само приложение тоже
+  for (const width of [280, 360, 800]) {
+    await fresh.setViewportSize({ width, height: 500 });
+    expect(await fresh.evaluate(() => [document.documentElement, ...document.querySelectorAll('.risk button')].every((e) => e.scrollWidth <= e.clientWidth + 1)), `ширина ${width}`).toBe(true);
+  }
+  await fresh.reload();
+  await fresh.locator('#riskAccept').click();
+  await expect(fresh.locator('.risk')).toHaveCount(0);
+  await expect(hints(fresh)).toHaveCount(3);
+  await fresh.reload();
+  await expect(hints(fresh)).toHaveCount(3);
+  await expect(fresh.locator('.risk')).toHaveCount(0);
+});
+
+test('отказ закрывает боковую панель, в следующий раз вопрос снова', async ({ fresh }) => {
+  // Настоящая боковая панель: открыть её можно только по нажатию.
+  await fresh.evaluate(async () => {
+    const { id } = await chrome.windows.getCurrent();
+    addEventListener('click', () => chrome.sidePanel.open({ windowId: id }));
+  });
+  const panels = () => fresh.evaluate(async () => (await chrome.runtime.getContexts({ contextTypes: ['SIDE_PANEL'] })).length);
+  const inPanel = (id) => fresh.evaluate((i) => {
+    const button = chrome.extension.getViews().find((w) => w !== window)?.document.getElementById(i);
+    button?.click();
+    return !!button;
+  }, id);
+  for (let i = 0; i < 2; i++) {
+    await fresh.locator('.risk h1').click();
+    await expect.poll(panels).toBe(1);
+    await expect.poll(() => inPanel('riskReject')).toBe(true);
+    await expect.poll(panels).toBe(0);
+  }
+});
 
 test('значок открывает сайт в боковой панели', async ({ context, page }) => {
   await expect(hints(page)).toHaveCount(3);
@@ -87,6 +132,8 @@ test('расстановки позиции нет, подсказки и зап
   await expect(page.locator('.get')).toBeHidden();
   await expect(hints(page)).toHaveCount(3);
   expect((await hints(page).first().boundingBox()).height).toBe(36);
+  await expect(page.locator('#moves')).toBeVisible(); // пустое место подписано
+  expect(await page.locator('#moves').evaluate((e) => getComputedStyle(e, '::after').content)).toContain('Moves will appear here');
   await hints(page).first().click();
   expect((await page.locator('#moves button').first().boundingBox()).height).toBe(22);
   await expect(page.locator('#moves button img').first()).toBeVisible(); // рядом с ходом его фигура

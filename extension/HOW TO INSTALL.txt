@@ -18,6 +18,9 @@ INSTALL
 Done. Open a board on Lichess or Chess.com and click the
 Chess Assistant icon, or press Alt + Shift + C.
 
+The first time, the extension shows a warning. Press "Accept"
+to start, or "Reject" to close it.
+
 Can't see the icon? Click the puzzle piece next to the
 address bar and pin Chess Assistant.
 

@@ -33,13 +33,10 @@ export function coach(move, before) {
   return { title, text: PRAISE[move.rating] || (best ? `${best} was a little better.` : '') };
 }
 
-/** Имя бота во всех его репликах. */
-export const BOT_NAME = 'asrorshef';
-
 /** Ответ на предложение ничьей. share — шансы бота от 0 до 1, plies — сделано полуходов, men — фигур на доске. */
 export function judgeDraw({ share, plies, men }) {
   if (share > 0.3 && plies < 20 && men > 20) return { yes: false, text: 'It is too early for a draw. Let’s play on.' };
-  if (share > 0.53) return { yes: false, text: `${BOT_NAME} likes this position and wants to play on.` };
+  if (share > 0.53) return { yes: false, text: 'The bot likes this position and wants to play on.' };
   return { yes: true };
 }
 

@@ -2,10 +2,11 @@ import { expect, hints, open, press, settled, square, test } from './helpers.mjs
 
 test.describe.configure({ timeout: 60_000 });
 
-const play = async (page, level = 'Easy', mode = 'Learn') => {
+const play = async (page, level = 'Easy', mode = 'Learn', side = 'White') => {
   await page.locator('#playBot').click();
   await page.locator('#botModes').getByRole('button', { name: mode }).click();
   await page.locator('#botLevels').getByRole('button', { name: level }).click();
+  await page.locator('#botSides').getByRole('button', { name: side }).click();
 };
 const start = async (page, options, level, mode) => {
   await open(page, options);
@@ -73,9 +74,52 @@ test('сначала режим, потом уровень; выбор можн�
   await expect(list(page)).toHaveCount(0);
 });
 
+/** Переключателя стороны во время партии нет. */
+const sideLocked = async (page) => {
+  await expect(page.locator('#side')).toBeHidden();
+};
+
+test('сторону выбирают после уровня, во время игры она не меняется', async ({ page }) => {
+  await open(page);
+  await settled(page);
+  await page.locator('#playBot').click();
+  await page.locator('[data-mode=practice]').click();
+  await page.locator('[data-level=easy]').click();
+  await expect(page.locator('#botSides button')).toHaveText(['White', 'Black', 'Back']);
+  await expect(page.locator('#ask')).toHaveText('Which side do you play?');
+  await expect(page.locator('#side')).toBeHidden(); // вторая такая же настройка сбивала бы с толку
+  await expect(page.locator('#time')).toBeHidden();
+  await page.locator('#sideBack').click();
+  await expect(page.locator('#botLevels')).toBeVisible();
+  await page.locator('[data-level=easy]').click();
+  await page.locator('[data-side=b]').click();
+  await expect(list(page)).toHaveCount(1); // за чёрных бот ходит первым
+  await expect(page.locator('#ask')).toBeHidden();
+  await sideLocked(page);
+  await page.reload();
+  await sideLocked(page);
+  await page.locator('#botResign').click();
+  await page.locator('#resignYes').click();
+  await sideLocked(page);
+  await page.locator('#botNew').click(); // новая партия снова спросит сторону
+  await page.locator('#sideBack').click();
+  await expect(page.locator('#title')).toHaveText('You resigned');
+  await page.locator('#botNew').click();
+  await page.locator('[data-side=w]').click();
+  await expect(page.locator('#title')).toHaveText('White moves');
+  await expect(list(page)).toHaveCount(0);
+  await sideLocked(page);
+  await page.getByRole('button', { name: 'Restore' }).click(); // прежнюю партию играли чёрными
+  await sideLocked(page);
+  await page.locator('#botStop').click();
+  await expect(page.locator('#side label:visible')).toHaveCount(2);
+  await expect(page.locator('#side input[value=b]')).toBeChecked(); // сторона вернулась вместе с партией
+});
+
 test('за чёрных бот ходит первым', async ({ page }) => {
-  await start(page);
-  await page.locator('#side').getByRole('radio', { name: 'Black' }).check();
+  await open(page);
+  await settled(page);
+  await play(page, 'Easy', 'Learn', 'Black');
   await expect(list(page)).toHaveCount(1);
   await expect(page.locator('#title')).toHaveText('Black moves');
   await expect(page.locator('#undo')).toBeDisabled();
@@ -122,12 +166,7 @@ test('панель бота стоит по сетке на любой шири�
         if (Math.abs(r(s).left - nav.left) > 1 || Math.abs(r(s).right - nav.right) > 1) out.push(`${s} не по краям`);
       }
       for (const e of document.querySelectorAll('#play button, #play .pick span')) if (e.scrollWidth > e.clientWidth + 1) out.push(`${e.id || e.textContent} обрезан`);
-      // Сторона, vs и соперник — в одну строку, от края до края.
-      const [pick, vs, foe] = [r('#side .pick'), r('#foe span'), r('#foe b')];
-      const label = r('#sideName');
-      if (Math.abs((label.width > 1 ? label : pick).left - nav.left) > 1 || (innerWidth > 1000 && label.width < 20) || Math.abs(foe.right - nav.right) > 1) out.push('сторона и соперник не по краям');
-      if (pick.top !== foe.top || pick.height !== foe.height) out.push('имя соперника не вровень с переключателем');
-      if (Math.abs((vs.left - pick.right) - (foe.left - vs.right)) > 1 || vs.left - pick.right < 6) out.push('vs не посередине');
+      if (innerWidth >= 920 && Math.abs(r('#botCoach').top - r('#title').bottom - 12) > 1) out.push('карточка далеко от заголовка');
       if (Math.abs(r('#botTitle').left - r('#botText').left) > 1) out.push('заголовок не вровень с текстом');
       if (document.documentElement.scrollWidth > innerWidth) out.push('страница шире экрана');
       if (innerWidth >= 920 && r('#setup').bottom > r('#board').bottom + 1) out.push('панель ниже доски');
@@ -151,6 +190,7 @@ test('сдача: с вопросом, итог переживает перез�
   await page.reload();
   await expect(page.locator('#title')).toHaveText('You resigned');
   await page.locator('#botNew').click();
+  await page.locator('[data-side=w]').click();
   await expect(page.locator('#title')).toHaveText('White moves');
   await expect(list(page)).toHaveCount(0);
 });
@@ -169,15 +209,13 @@ test('ничья в равном эндшпиле', async ({ page }) => {
   await expect(page.locator('#note')).toHaveText('By agreement');
 });
 
-test('соперник назван всю партию, после Stop все ходы получают значки', async ({ page, hasTouch }) => {
+test('после Stop все ходы получают значки', async ({ page, hasTouch }) => {
   await start(page, {}, 'Medium', 'Play bot');
-  await expect(page.locator('#foeName')).toHaveText('asrorshef');
   for (const [from, to] of [['a2', 'a3'], ['b2', 'b3'], ['h2', 'h3'], ['g2', 'g3']]) {
     await move(page, from, to, hasTouch);
     await expect(page.locator('#tagText')).toHaveText('Your move');
   }
-  await expect(page.locator('#foeName')).toBeVisible();
   await page.locator('#botStop').click();
-  await expect(page.locator('#foe')).toBeHidden();
+  await expect(page.locator('#side')).toBeVisible(); // вне партии сторона снова меняется
   await expect(page.locator('#moves button em')).toHaveCount(8);
 });

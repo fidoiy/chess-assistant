@@ -23,6 +23,7 @@ async function page(theme, width, height, scale = 2) {
   await p.addInitScript((game) => { localStorage.game = JSON.stringify(game); localStorage.time = '3000'; }, { start: START, moves: OPENING, cursor: OPENING.length });
   await p.goto(SITE);
   await p.locator('button.hint').nth(2).waitFor({ timeout: 30_000 });
+  await p.waitForFunction(() => /^Depth \d+$/.test(document.getElementById('tagText').textContent), null, { timeout: 30_000 }); // ходы уже уточнены
   await still(p);
   return p;
 }
@@ -49,6 +50,7 @@ for (const theme of ['light', 'dark']) {
 
   const panel = await page(theme, 380, 760);
   await panel.addStyleTag({ url: 'data:text/css;base64,' + (await readFile(new URL('../extension/extension.css', import.meta.url))).toString('base64') });
+  await panel.evaluate(() => { document.documentElement.dataset.accepted = ''; }); // предупреждение первого запуска уже принято
   await review(panel, 39);
   const steps = image(await panel.screenshot());
 

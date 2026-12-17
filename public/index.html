@@ -56,13 +56,22 @@
     <h1 id="title" aria-live="polite">White moves</h1>
     <p class="note" id="note" role="status" hidden></p>
 
-    <div class="line" id="side" role="radiogroup" aria-labelledby="sideName">
-      <span id="sideName">I play</span>
-      <div class="pick">
-        <label><input type="radio" name="side" value="w"><span>White</span></label>
-        <label><input type="radio" name="side" value="b"><span>Black</span></label>
+    <div class="pair" id="prefs">
+      <div class="line" id="side" role="radiogroup" aria-labelledby="sideName">
+        <span id="sideName">You play</span>
+        <div class="pick">
+          <label><input type="radio" name="side" value="w"><span>White</span></label>
+          <label><input type="radio" name="side" value="b"><span>Black</span></label>
+        </div>
       </div>
-      <p id="foe" hidden><span>vs</span> <b id="foeName"></b></p>
+      <div class="line" id="time" role="radiogroup" aria-labelledby="timeName">
+        <span id="timeName">Thinking time</span>
+        <div class="pick">
+          <label><input type="radio" name="time" value="1000"><span>1 s</span></label>
+          <label><input type="radio" name="time" value="3000"><span>3 s</span></label>
+          <label><input type="radio" name="time" value="5000"><span>5 s</span></label>
+        </div>
+      </div>
     </div>
 
     <div id="bot" hidden>
@@ -82,30 +91,22 @@
 
     <ol class="moves" id="moves" aria-label="Game moves"></ol>
 
-    <div class="list">
-      <div class="line" id="time" role="radiogroup" aria-labelledby="timeName">
-        <span id="timeName">Thinking time</span>
-        <div class="pick">
-          <label><input type="radio" name="time" value="1000"><span>1 s</span></label>
-          <label><input type="radio" name="time" value="3000"><span>3 s</span></label>
-          <label><input type="radio" name="time" value="8000"><span>8 s</span></label>
-        </div>
-      </div>
-    </div>
-    <div class="bar bar--setup" id="setup"><button id="playBot">Practice</button><button id="botNew" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg><span>New game</span></button><button id="botHint" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17c0-1.8-.8-2.6-1.7-3.6a6 6 0 1 1 9.4 0c-.9 1-1.7 1.8-1.7 3.6ZM9.8 20h4.4"/></svg><span>Hint</span></button><button id="openReview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 16.5a6 6 0 1 0 0-12 6 6 0 0 0 0 12ZM15 15l4.5 4.5"/></svg><span>Game Review</span></button><button id="edit">Set position</button><button id="botDraw" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 6l2-1.5v6.5M17 5 7 19M13.8 14.8a2 2 0 1 1 3.6 1.3l-3.6 3.4h4.2"/></svg><span>Draw</span></button><button id="botResign" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 20V4.5h11l-2.5 4 2.5 4h-11"/></svg><span>Resign</span></button><button id="botStop" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7h7A1.5 1.5 0 0 1 17 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 15.5v-7A1.5 1.5 0 0 1 8.5 7Z"/></svg><span>Stop</span></button></div>
-    <div class="bar bar--setup" id="resignAsk" role="group" aria-label="Resign this game?" hidden><button id="resignYes">Resign</button><button id="resignNo">Keep playing</button></div>
-    <div class="bar bar--setup" id="drawAsk" role="group" aria-label="asrorshef offers a draw" hidden><button id="drawYes">Accept draw</button><button id="drawNo">Decline</button></div>
-    <div class="bar bar--setup" id="botModes" role="group" aria-label="Practice mode" hidden><button data-mode="practice" title="A game without help"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v4M7 8h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2ZM9.5 12.5v1.5M14.5 12.5v1.5M2.5 12.5v2.5M21.5 12.5v2.5"/></svg><span>Play bot</span></button><button data-mode="learn" title="asrorshef explains your moves"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.5C10 6 7 5.5 4 5.8v12c3-.3 6 .2 8 1.7 2-1.5 5-2 8-1.7v-12c-3-.3-6 .2-8 1.7ZM12 7.5v12"/></svg><span>Learn</span></button><button id="botCancel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg><span>Back</span></button></div>
-    <div class="bar bar--setup" id="botLevels" role="group" aria-label="Bot level" hidden><button data-level="easy">Easy</button><button data-level="medium">Medium</button><button data-level="hard">Hard</button><button id="botBack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg><span>Back</span></button></div>
+    <p class="ask" id="ask" hidden></p>
+    <div class="bar bar--setup" id="setup"><button id="botNew" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg><span>New game</span></button><button id="botHint" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17c0-1.8-.8-2.6-1.7-3.6a6 6 0 1 1 9.4 0c-.9 1-1.7 1.8-1.7 3.6ZM9.8 20h4.4"/></svg><span>Hint</span></button><button id="openReview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 16.5a6 6 0 1 0 0-12 6 6 0 0 0 0 12ZM15 15l4.5 4.5"/></svg><span>Game Review</span></button><button id="edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 5h11A1.5 1.5 0 0 1 19 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 17.5v-11A1.5 1.5 0 0 1 6.5 5ZM12 5v14M5 12h14"/></svg><span>Set position</span></button><button id="playBot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3.5 5.5 13.5H11L10 20.5 18.5 10H12.5Z"/></svg><span>Practice<small>Play or learn with a bot</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></button><button id="botDraw" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 6l2-1.5v6.5M17 5 7 19M13.8 14.8a2 2 0 1 1 3.6 1.3l-3.6 3.4h4.2"/></svg><span>Draw</span></button><button id="botResign" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 20V4.5h11l-2.5 4 2.5 4h-11"/></svg><span>Resign</span></button><button id="botStop" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7h7A1.5 1.5 0 0 1 17 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 15.5v-7A1.5 1.5 0 0 1 8.5 7Z"/></svg><span>Stop</span></button></div>
+    <div class="bar bar--setup" id="resignAsk" role="group" aria-labelledby="ask" hidden><button id="resignYes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 20V4.5h11l-2.5 4 2.5 4h-11"/></svg><span>Resign</span></button><button id="resignNo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6v12l9-6Z"/></svg><span>Keep playing</span></button></div>
+    <div class="bar bar--setup" id="drawAsk" role="group" aria-label="The bot offers a draw" hidden><button id="drawYes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9"/></svg><span>Accept draw</span></button><button id="drawNo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg><span>Decline</span></button></div>
+    <div class="bar bar--setup" id="botModes" role="group" aria-labelledby="ask" hidden><button data-mode="practice" title="A game without help"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 8h9a3 3 0 0 1 3 3v3a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-3a3 3 0 0 1 3-3ZM9 12.5h.1M15 12.5h.1M9 8 7 4.5M15 8l2-3.5M9 20h6"/></svg><span>Play bot</span></button><button data-mode="learn" title="The bot explains your moves"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5 2.5 10l9.5 4.5L21.5 10ZM6.5 12v4.5c3 2.3 8 2.3 11 0V12M21.5 10v5"/></svg><span>Learn</span></button><button id="botCancel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg><span>Back</span></button></div>
+    <div class="bar bar--setup" id="botLevels" role="group" aria-labelledby="ask" hidden><button data-level="easy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 17.5v-4"/><path class="off" d="M12 17.5v-7.5M17.5 17.5v-11"/></svg><span>Easy</span></button><button data-level="medium"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 17.5v-4M12 17.5v-7.5"/><path class="off" d="M17.5 17.5v-11"/></svg><span>Medium</span></button><button data-level="hard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 17.5v-4M12 17.5v-7.5M17.5 17.5v-11"/></svg><span>Hard</span></button><button id="botBack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg><span>Back</span></button></div>
+    <div class="bar bar--setup" id="botSides" role="group" aria-labelledby="ask" hidden><button data-side="w"><img class="man" src="pieces/wK.svg" alt=""><span>White</span></button><button data-side="b"><img class="man" src="pieces/bK.svg" alt=""><span>Black</span></button><button id="sideBack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg><span>Back</span></button></div>
   </section>
 
   <section class="panel" id="editor" hidden>
     <h1>Set up position</h1>
     <div class="palette" id="palette"></div>
     <div class="bar">
-      <button id="erase" aria-pressed="false">Erase</button>
-      <button id="setStart">Start position</button>
-      <button id="setKings">Clear board</button>
+      <button id="erase" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18.5l-4-4a1.5 1.5 0 0 1 0-2l7-7a1.5 1.5 0 0 1 2 0l4.5 4.5a1.5 1.5 0 0 1 0 2l-6.5 6.5ZM8.5 9l6.5 6.5M9 18.5h10"/></svg><span id="eraseText">Erase</span></button>
+      <button id="setStart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.5 12a6.5 6.5 0 1 1-2-4.7M17 4v3.8h-3.8"/></svg><span>Start position</span></button>
+      <button id="setKings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7.5h14M9.5 7.5V5h5v2.5M7 7.5l.8 11.5h8.4L17 7.5M10.5 11v4.5M13.5 11v4.5"/></svg><span>Clear board</span></button>
     </div>
     <p class="help" id="help" aria-live="polite"></p>
     <div class="list">
@@ -136,7 +137,7 @@
     </div>
     <p class="error" id="error" role="alert"></p>
     <div class="row row--go">
-      <button class="pill pill--main" id="done">Show best moves <span aria-hidden="true">→</span></button>
+      <button class="pill pill--main" id="done"><span>Show best moves</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h13M13 6.5l5.5 5.5-5.5 5.5"/></svg></button>
       <button class="pill" id="cancel">Cancel</button>
     </div>
   </section>
@@ -146,7 +147,7 @@
 
     <form id="review-load" hidden>
       <div class="line" id="reviewSide" role="radiogroup" aria-labelledby="reviewSideName">
-        <span id="reviewSideName">I played</span>
+        <span id="reviewSideName">You played</span>
         <div class="pick">
           <label><input type="radio" name="side" value="w"><span>White</span></label>
           <label><input type="radio" name="side" value="b"><span>Black</span></label>
@@ -156,8 +157,8 @@
       <textarea id="source" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Lichess link, PGN, FEN or moves" aria-describedby="found"></textarea>
       <div class="found" id="found" role="status"></div>
       <div class="bar bar--load">
-        <button class="main" id="reviewGo" disabled>Review game</button>
-        <button type="button" id="reviewCancel">Cancel</button>
+        <button class="main" id="reviewGo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 16.5a6 6 0 1 0 0-12 6 6 0 0 0 0 12ZM15 15l4.5 4.5"/></svg><span id="reviewGoText">Review game</span></button>
+        <button type="button" id="reviewCancel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg><span>Cancel</span></button>
       </div>
     </form>
 
@@ -165,15 +166,15 @@
       <p class="wait"><span>Analyzing the game</span><b id="reviewCount">0%</b></p>
       <progress id="reviewProgress" max="1" value="0" aria-label="Analysis progress"></progress>
       <div class="error" id="reviewFail" role="alert" hidden>The engine stopped. <button class="pill" id="reviewRetry">Try again</button></div>
-      <div class="bar"><button data-review-close>Cancel</button></div>
+      <div class="bar"><button data-review-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg><span>Cancel</span></button></div>
     </div>
 
     <div class="tools" id="reviewTools" hidden>
       <div class="pick" role="radiogroup" aria-label="Review view">
-        <label><input type="radio" name="view" value="report"><span>Summary</span></label>
-        <label><input type="radio" name="view" value="steps"><span>Moves</span></label>
+        <label><input type="radio" name="view" value="report"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5H7A1.5 1.5 0 0 0 5.5 7v11A1.5 1.5 0 0 0 7 19.5h10a1.5 1.5 0 0 0 1.5-1.5V7A1.5 1.5 0 0 0 17 5.5h-2M9 4h6v3.5H9ZM9 13.5l2 2 4-4"/></svg>Summary</span></label>
+        <label><input type="radio" name="view" value="steps"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8.5h13M14.5 5l3.5 3.5-3.5 3.5M19 15.5H6M9.5 12 6 15.5 9.5 19"/></svg>Moves</span></label>
       </div>
-      <div class="bar"><button id="reviewOther">Load game</button><button data-review-close>Close</button></div>
+      <div class="bar"><button id="reviewOther"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7.5 4 12l4.5 4.5M15.5 7.5 20 12l-4.5 4.5M13.5 5.5l-3 13"/></svg><span>Load game</span></button><button data-review-close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg><span>Close</span></button></div>
     </div>
 
     <div id="review-steps" hidden>
@@ -206,14 +207,14 @@
           <tbody id="counts"></tbody>
         </table>
       </div>
-      <div class="bar"><button class="main" id="reviewStart">Go through the moves</button></div>
+      <div class="bar"><button class="main" id="reviewStart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6v12l9-6Z"/></svg><span>Go through the moves</span></button></div>
     </div>
     <ol class="moves" id="reviewMoves" aria-label="Reviewed moves" hidden></ol>
   </section>
 </main>
 <footer class="credit">
   <span>powered by <a href="https://github.com/fidoiy/chess-assistant" target="_blank" rel="noopener">fidoiy</a></span>
-  <a class="get" href="https://fidoiy.github.io/chess-assistant/chess-assistant-extension.zip" download title="For Chrome">Download extension</a>
+  <a class="get" href="https://fidoiy.github.io/chess-assistant/chess-assistant-extension.zip" download title="For Chrome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v9.5M8 11l4 4 4-4M5.5 19h13"/></svg><span>Download extension</span></a>
 </footer>
 <noscript>The board and the engine need JavaScript.</noscript>
 <script type="module" src="js/app.js"></script>

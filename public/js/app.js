@@ -1,6 +1,6 @@
 import { Board, calm, pieceName, pieceUrl, slideTime } from './board.js';
 import { readBook } from './book.js';
-import { BOT_NAME, botWish, coach, judgeDraw, LEVELS } from './bot.js';
+import { botWish, coach, judgeDraw, LEVELS } from './bot.js';
 import { Engine, EnginePool } from './engine.js';
 import { Game, lineToSan } from './game.js';
 import { drawMoveList, sanHtml } from './movelist.js';
@@ -52,7 +52,7 @@ const botTaste = (s) => ({ learn: s?.learn !== false, level: Object.hasOwn(LEVEL
 let game = loadGame();
 let side = store.get('side') === 'b' ? 'b' : 'w';
 let bot = loadBot(); // { learn, level, hinted, parked — партия, отложенная на время игры с ботом, и freshTalk }; null — бота нет
-let movetime = [1000, 3000, 8000].includes(store.get('time')) ? store.get('time') : 1000;
+let movetime = [1000, 3000, 5000].includes(store.get('time')) ? store.get('time') : store.get('time') > 5000 ? 5000 : 1000; // раньше было 8 с
 let selected = null;
 let lines = null;    // готовые подсказки для текущей позиции
 let edit = null;     // { pieces, turn, castling, tool, initial } в режиме расстановки
@@ -69,6 +69,18 @@ const canGrab = (sq) => !following && !reviewer?.on && (edit
   : !asking && !botTurn() && board.pieces[sq]?.[0] === game.turn && !status().over);
 /** Партию заканчивают и правила, и договорённость с ботом. */
 const status = () => (bot?.end ? { over: true, ...bot.end } : game.status());
+
+/** Сторону выбирают перед партией с ботом, дальше она не меняется. game.side — за кого игрок играет эту партию:
+    Restore может вернуть прежнюю, сыгранную за другую сторону. */
+function showSide() { for (const i of $('side').querySelectorAll('input')) i.checked = i.value === side; }
+function keepSide() {
+  if (!bot) return;
+  game.side ||= side;
+  if (game.side === side) return;
+  setSide(game.side);
+}
+function setSide(value) { side = value; store.set('side', side); showSide(); }
+keepSide();
 
 const board = new Board($('board'), {
   grab: canGrab,
@@ -93,7 +105,7 @@ const reviewer = new Reviewer({
     game = new Game(fen);
     side = view;
     store.set('side', side);
-    for (const i of $('side').querySelectorAll('input')) i.checked = i.value === side;
+    showSide();
     positionChanged();
     scrollTo({ top: 0 });
   },
@@ -172,6 +184,7 @@ function positionChanged(motion) {
 }
 
 /* ---------- Анализ: ровно три лучших хода ---------- */
+const FIRST_LOOK = 1000; // через сколько показать первые ходы, если думать дольше
 function think() {
   const epoch = ++analysisEpoch;
   lines = null;
@@ -187,7 +200,8 @@ function think() {
 
   if (practice()) { engine.cancel(); if (botTurn()) moveBot(); return; }
 
-  const time = bot ? 1000 : movetime; // с ботом не заставляем ждать
+  // С ботом не заставляем ждать, а единственный ход и обдумывать незачем.
+  const time = game.legalCount === 1 ? 500 : bot ? 1000 : movetime;
   const key = `${time}|${game.start}|${game.uciMoves.join(' ')}`;
   if (cache.has(key)) {
     engine.cancel(); lines = cache.get(key);
@@ -198,6 +212,31 @@ function think() {
 
   const { fen, turn } = game;
   const pos = posKey(game.cursor);
+  const current = () => epoch === analysisEpoch && canAnalyze() && game.fen === fen;
+  const toLines = (raw) => raw.map((i) => ({
+    uci: i.pv[0],
+    from: i.pv[0].slice(0, 2),
+    to: i.pv[0].slice(2, 4),
+    depth: i.depth,
+    score: whiteScore(i, turn),
+    san: lineToSan(fen, i.pv),
+  }));
+  // Первые ходы видны через секунду, дальше движок считает глубже и уточняет их на глазах.
+  let found = null;
+  let drawn = 0;
+  const refine = () => {
+    if (!current() || !found) return;
+    drawn = performance.now();
+    if ($('hints').matches(':has(button:hover, button:focus-visible)')) return; // под рукой ходы не меняем
+    const next = toLines(found);
+    // Близкие по силе ходы то и дело меняются местами: пока считаем, порядок прежний, верный встанет в конце.
+    const kept = lines?.map((l) => next.find((n) => n.uci === l.uci));
+    lines = kept?.length === next.length && kept.every(Boolean) ? kept : next;
+    remember(pos, found, turn);
+    drawHints(true);
+    setTag(`Depth ${lines[0].depth}…`);
+  };
+  if (time > FIRST_LOOK) setTimeout(refine, FIRST_LOOK);
   $('play').classList.add('busy');
   setTag('Analyzing');
   engine.analyze({
@@ -205,22 +244,21 @@ function think() {
     moves: game.uciMoves,
     count: Math.min(HINTS, game.legalCount),
     movetime: time,
-    onProgress: (depth) => { if (epoch === analysisEpoch && canAnalyze()) setTag(`Depth ${depth}…`); },
+    onProgress: (depth, raw) => {
+      if (!current()) return;
+      found = raw;
+      if (drawn && performance.now() - drawn > 700) refine(); // не чаще, чтобы ходы не мелькали
+      setTag(`Depth ${depth}…`);
+    },
     onDone: (raw) => {
-      if (epoch !== analysisEpoch || !canAnalyze() || game.fen !== fen || !raw.length) return;
-      lines = raw.map((i) => ({
-        uci: i.pv[0],
-        from: i.pv[0].slice(0, 2),
-        to: i.pv[0].slice(2, 4),
-        depth: i.depth,
-        score: whiteScore(i, turn),
-        san: lineToSan(fen, i.pv),
-      }));
+      if (!current() || !raw.length) return;
+      found = null; // раннего показа больше не нужно
+      lines = toLines(raw);
       if (cache.size > 300) cache.delete(cache.keys().next().value);
       cache.set(key, lines);
       remember(pos, raw, turn);
       $('play').className = 'panel';
-      drawHints();
+      drawHints(drawn > 0);
       rateMoves();
       if (botTurn()) moveBot();
     },
@@ -243,13 +281,17 @@ function saveBot() {
   store.set('bot', { on: bot.on !== false, learn: bot.learn, level: bot.level, parked: bot.parked?.serialize(), end: bot.end });
 }
 
-/** Выбор идёт на месте нижних кнопок: сначала режим (botModes), потом уровень (botLevels) — он начинает партию.
-    До её конца уровень не меняется. null — выбора нет. */
+/** Выбор идёт на месте нижних кнопок: сначала режим (botModes), потом уровень (botLevels), потом сторона (botSides) —
+    она начинает партию. До конца партии уровень и сторона не меняются; New game снова спросит сторону. null — выбора нет. */
 let choosing = null;
 const TALK = ['resignAsk', 'drawAsk']; // вопросы во время партии с ботом стоят на том же месте
+/** Вопрос над кнопками выбора. Ничью предлагает сам бот — его слова уже на экране. */
+const ASK = { botModes: 'How do you want to practice?', botLevels: 'How strong should the bot be?', botSides: 'Which side do you play?', resignAsk: 'Resign this game?' };
 let learning = true; // режим, выбранный на первом шаге
+let chosenLevel = 'easy'; // уровень, выбранный на втором
 function choose(step) {
-  if (step && (!!bot !== TALK.includes(step) || asking || following || edit || reviewer.on)) return;
+  const fits = step === 'botSides' ? !bot || status().over : !!bot === TALK.includes(step);
+  if (step && (!fits || asking || following || edit || reviewer.on)) return;
   choosing = step;
   drawBot();
   $(step || 'setup').querySelector('button:not([hidden])').focus({ preventScroll: true });
@@ -260,6 +302,7 @@ function startBot(level, learn) {
   const used = game.moves.length || game.start !== START_FEN;
   bot = { learn, level, hinted: false, parked: used ? game : null, ...freshTalk() };
   game = new Game(game.start); // расставленную позицию тоже можно разыграть с ботом
+  keepSide();
   previous = null;
   saveBot();
   positionChanged();
@@ -288,13 +331,13 @@ function moveBot() {
       const score = best.type === 'mate' ? Math.sign(best.value) * 10_000 : best.value;
       bot.scores.push(score);
       const wish = botWish({ scores: bot.scores, level: bot.level, plies: game.moves.length });
-      if (wish === 'resign') { finish({ title: `${BOT_NAME} resigned`, note: side === 'w' ? 'White wins' : 'Black wins', share: side === 'w' ? 1 : 0 }, true); return; }
+      if (wish === 'resign') { finish({ title: 'Bot resigned', note: side === 'w' ? 'White wins' : 'Black wins', share: side === 'w' ? 1 : 0 }, true); return; }
       play(uci);
       // Предлагает ничью сам: в долгой ровной партии или при повторении, если ему не лучше.
       const claim = game.status().note && score <= 0;
       if (status().over || !(wish === 'draw' || claim) || game.cursor - bot.offered < 20) return;
       bot.offered = game.cursor;
-      bot.said = { title: `${BOT_NAME} offers a draw`, text: 'Accept it, or just make your move to play on.' };
+      bot.said = { title: 'Bot offers a draw', text: 'Accept it, or just make your move to play on.' };
       choosing = 'drawAsk';
       drawBot();
     }, Math.max(0, 500 - (performance.now() - began))), // мгновенный ответ сбивает с толку
@@ -333,7 +376,7 @@ function askDraw() {
   const began = performance.now();
   bot.asked = game.cursor;
   bot.pondering = true;
-  bot.said = { title: 'Draw offered', text: `${BOT_NAME} is thinking about it…` };
+  bot.said = { title: 'Draw offered', text: 'The bot is thinking about it…' };
   draw();
   engine.analyze({
     fen: game.start, moves: game.uciMoves, count: 1, movetime: 600, // в полную силу: решение честное на любом уровне
@@ -355,6 +398,7 @@ function newBotGame() {
   if (asking || !bot) return;
   previous = game.moves.length ? game : null;
   game = new Game(game.start);
+  keepSide();
   Object.assign(bot, freshTalk());
   saveBot();
   positionChanged();
@@ -362,21 +406,24 @@ function newBotGame() {
 
 function drawBot() {
   const { over } = status();
+  if (choosing === 'botSides' && bot && !over) choosing = null; // вернулись в партию — сторона прежняя
+  $('ask').hidden = !ASK[choosing];
+  $('ask').textContent = ASK[choosing] || '';
+  const setting = !!choosing && !TALK.includes(choosing); // настраиваем партию: прочие настройки не отвлекают
+  $('prefs').hidden = !!bot || setting; // сторону выбирают до партии, время нужно только подсказкам
   $('setup').hidden = !!choosing;
-  for (const id of ['botModes', 'botLevels', ...TALK]) $(id).hidden = choosing !== id;
-  for (const id of ['bot', 'foe', 'botStop']) $(id).hidden = !bot;
-  $('foeName').textContent = BOT_NAME;
+  for (const id of ['botModes', 'botLevels', 'botSides', ...TALK]) $(id).hidden = choosing !== id;
+  for (const id of ['bot', 'botStop']) $(id).hidden = !bot;
   $('botHint').hidden = !bot?.learn || over;
   for (const id of ['botDraw', 'botResign']) $(id).hidden = !bot || over;
   $('botNew').hidden = !bot || !over;
   $('openReview').hidden = !!bot && !over; // разбор — после партии
   for (const id of ['playBot', 'edit']) $(id).hidden = !!bot;
-  $('time').parentNode.hidden = !!bot;
   $('eval').classList.toggle('off', practice());
   if (!bot) return;
   $('botCoach').hidden = !bot.learn && !bot.said;
   $('botDraw').disabled = !canAskDraw();
-  $('botDraw').title = canAskDraw() || botTurn() || bot.pondering ? `Offer ${BOT_NAME} a draw` : 'You can ask again in a few moves';
+  $('botDraw').title = canAskDraw() || botTurn() || bot.pondering ? 'Offer the bot a draw' : 'You can ask again in a few moves';
   $('botHint').disabled = botTurn();
   $('botHint').setAttribute('aria-pressed', bot.hinted);
   drawCoach();
@@ -540,15 +587,21 @@ function draw(motion = {}) {
   $('restartText').textContent = previous ? 'Restore' : 'Restart';
 }
 
-function drawHints() {
+/** quiet — ходы той же позиции уточнились: показываем новые без анимации, а если сменились только оценки, меняем цифры. */
+function drawHints(quiet = false) {
   const state = status();
   const notes = state.note ? [state.note] : [];
   const box = $('hints');
   const visible = canHint() ? lines : null;
-  const fresh = visible !== shown;
+  // Уточнились только оценки — ходы не появляются заново.
+  const same = (a, b) => a === b || (!!a && !!b && a.length === b.length && a.every((l, i) => l.uci === b[i].uci));
+  const changed = !same(visible, shown);
+  const fresh = changed && !(quiet && shown);
+  const cards = [...box.querySelectorAll('button.hint')];
+  const inPlace = quiet && !changed && !!visible && cards.length === visible.length;
   shown = visible;
-  box.textContent = '';
-  box.classList.toggle('fresh', !!visible && fresh);
+  if (!inPlace) { box.textContent = ''; peek = ''; }
+  if (!inPlace) box.classList.toggle('fresh', !!visible && fresh);
   box.classList.toggle('top', game.turn !== side); // подсказки стоят у стороны того, кто ходит
   setTitle(state.title || (game.turn === 'w' ? 'White moves' : 'Black moves'));
 
@@ -557,7 +610,8 @@ function drawHints() {
     setEval(overShare(state), state.note);
   } else if (lines?.length) {
     setTag(`Depth ${lines[0].depth}`);
-    if (visible) visible.forEach((l, i) => box.append(hintCard(l, i)));
+    if (inPlace) visible.forEach((l, i) => cards[i].update(l));
+    else if (visible) visible.forEach((l, i) => box.append(hintCard(l, i)));
     if (visible && lines.length < HINTS) {
       notes.push(`Only ${lines.length === 1 ? 'one legal move' : 'two legal moves'} in this position`);
     }
@@ -577,14 +631,17 @@ function drawHints() {
   $('alert').hidden = !game.check || state.over;
   // Игрок взял фигуру: остаются только её лучшие клетки, без линий.
   const marks = (visible || []).map((l, rank) => ({ ...l, rank }));
-  board.arrows(selected ? marks.filter((m) => m.from === selected) : marks, fresh && !selected, !!selected);
+  if (!inPlace) board.arrows(selected ? marks.filter((m) => m.from === selected) : marks, fresh && !selected, !!selected);
   $('note').hidden = !notes.length;
   $('note').textContent = notes.join('. ');
 }
 
 /** Строка состояния: с ботом важно, чья очередь, а не глубина анализа. */
+let tagNow = '';
+let peek = ''; // под курсором подсказка: вместо состояния — её продолжение
 function setTag(text) {
-  $('tagText').textContent = bot ? (botTurn() ? `${BOT_NAME} is thinking` : 'Your move') : text;
+  tagNow = bot ? (botTurn() ? 'Bot is thinking' : 'Your move') : text;
+  $('tagText').textContent = peek || tagNow;
 }
 
 function setTitle(text) {
@@ -595,22 +652,28 @@ function setTitle(text) {
 }
 
 function hintCard(line, i) {
-  const [first, ...rest] = line.san;
-  const score = formatScore(line.score);
+  const [first] = line.san;
   const b = document.createElement('button');
   b.className = `hint n${i + 1}`;
-  b.setAttribute('aria-label', `Move ${i + 1}: ${first.san}, evaluation ${score}`);
   b.innerHTML = `<span class="hint__n">${i + 1}</span>`
     + `<span class="hint__line"><span class="hint__san${first.san.length > 5 ? ' long' : ''}">${first.san}</span>`
-    + `<span class="hint__score">${score}</span></span>`;
+    + '<span class="hint__score"></span></span>';
   b.onclick = () => play(line.uci);
   // Продолжение варианта показываем в строке статуса, чтобы не загромождать полоску.
   const tag = $('tagText');
-  const status = tag.textContent;
-  const tail = rest.map(m => (m.num ? `${m.num} ${m.san}` : m.san)).join(' ');
-  const full = `${first.num} ${first.san} ${tail}`.trim();
-  const on = () => { board.highlight(i); tag.textContent = full; };
-  const off = () => { board.highlight(null); if (tag.textContent === full) tag.textContent = status; };
+  let full = '';
+  /** Тот же ход посчитан глубже: новая оценка и продолжение. */
+  b.update = ({ san, score }) => {
+    const text = formatScore(score);
+    b.querySelector('.hint__score').textContent = text;
+    b.setAttribute('aria-label', `Move ${i + 1}: ${first.san}, evaluation ${text}`);
+    const next = san.map((m, n) => (n && !m.num ? m.san : `${m.num} ${m.san}`)).join(' ');
+    if (peek && peek === full) tag.textContent = peek = next;
+    full = next;
+  };
+  b.update(line);
+  const on = () => { board.highlight(i); tag.textContent = peek = full; };
+  const off = () => { board.highlight(null); if (peek === full) { peek = ''; tag.textContent = tagNow; } };
   b.onpointerenter = (e) => { if (e.pointerType === 'mouse') on(); };
   b.onpointerleave = off;
   b.onfocus = () => { if (b.matches(':focus-visible')) on(); };
@@ -692,7 +755,7 @@ function drawEditor(dropped) {
       : selected ? 'Now tap the square to move it to.'
         : 'Pick a piece above, then tap a square. You can also drag pieces.', erasing ? 'erase' : tool || selected ? 'on' : '');
   $('board').classList.toggle('erasing', erasing);
-  $('erase').textContent = erasing ? 'Stop erasing' : 'Erase';
+  $('eraseText').textContent = erasing ? 'Stop erasing' : 'Erase';
   for (const b of $('palette').children) b.setAttribute('aria-pressed', edit.tool === b.dataset.code);
   $('erase').setAttribute('aria-pressed', edit.tool === 'erase');
   for (const i of $('turn').querySelectorAll('input')) i.checked = i.value === edit.turn;
@@ -772,10 +835,20 @@ for (const b of $('botModes').querySelectorAll('[data-mode]')) {
   b.onclick = () => { learning = b.dataset.mode === 'learn'; choose('botLevels'); };
 }
 for (const b of $('botLevels').querySelectorAll('[data-level]')) {
-  b.onclick = () => { startBot(b.dataset.level, learning); choose(null); };
+  b.onclick = () => { chosenLevel = b.dataset.level; choose('botSides'); };
 }
+for (const b of $('botSides').querySelectorAll('[data-side]')) {
+  b.onclick = () => {
+    if (asking || following) return;
+    setSide(b.dataset.side);
+    choosing = null;
+    if (bot) newBotGame(); else startBot(chosenLevel, learning);
+    choose(null);
+  };
+}
+$('sideBack').onclick = () => choose(bot ? null : 'botLevels');
 $('botStop').onclick = stopBot;
-$('botNew').onclick = newBotGame;
+$('botNew').onclick = () => choose('botSides');
 $('botDraw').onclick = askDraw;
 $('botResign').onclick = () => choose('resignAsk');
 $('resignNo').onclick = () => choose(null);
@@ -813,15 +886,14 @@ $('redo').onclick = () => jump(stepTo(1) ?? game.cursor);
 $('restart').onclick = () => {
   if (asking || following) return;
   [game, previous] = previous ? [previous, null] : [new Game(bot ? game.start : START_FEN), game];
-  if (bot) { Object.assign(bot, freshTalk()); saveBot(); }
+  if (bot) { keepSide(); Object.assign(bot, freshTalk()); saveBot(); }
   positionChanged();
 };
-for (const i of $('side').querySelectorAll('input')) i.checked = i.value === side;
+showSide();
 $('side').onchange = (e) => {
-  if (following) { for (const i of $('side').querySelectorAll('input')) i.checked = i.value === side; return; }
+  if (following || bot) { showSide(); return; }
   if (reviewer.on) return;
-  side = e.target.value; store.set('side', side);
-  if (bot) { bot.hinted = false; bot.scores = []; hush(); }
+  setSide(e.target.value);
   selected = null; think(); draw();
 };
 for (const i of $('time').querySelectorAll('input')) i.checked = Number(i.value) === movetime;
@@ -882,7 +954,7 @@ function beginFollowing() {
 }
 function setExternalSide(orientation) {
   if (orientation === 'w' || orientation === 'b') side = orientation;
-  for (const i of $('side').querySelectorAll('input')) i.checked = i.value === side;
+  showSide();
 }
 /** Последняя партия со страницы целиком, { start, moves, side }: для разбора, когда сайт показывает другой ход,
     уже готовит новую партию или ушёл на другую страницу. */
