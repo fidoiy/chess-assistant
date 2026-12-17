@@ -1,9 +1,9 @@
 import './routes.js';
-import { reconcile } from './state.js';
+import { isNewGame, reconcile } from './state.js';
 
 // Automatic connection to the active tab, without adding any panel controls.
 export function connectRecognition(onPosition, onUnavailable) {
-  let tabId = null, url = '', generation = 0, session = 0, previous = null, lastKey = '';
+  let tabId = null, url = '', generation = 0, session = 0, previous = null, lastKey = '', seen = null;
   let injected = new Set();
   const reset = () => { previous = null; lastKey = ''; session++; onUnavailable(null); };
   function accept(data) {
@@ -17,7 +17,10 @@ export function connectRecognition(onPosition, onUnavailable) {
       lastKey = key;
       if (!result.fen) { onUnavailable(data); return; }
       previous = result.fen;
-      onPosition(result, data.orientation, session);
+      const now = { session, total: Math.max(data.history?.length || 0, result.moves?.length || 0) };
+      const fresh = isNewGame({ url, start: result.start, ...now }, seen);
+      seen = now;
+      onPosition(result, data.orientation, session, fresh);
     } catch (error) { console.debug('[Chess recognition]', error); lastKey = ''; onUnavailable(data); }
   }
   async function refresh() {

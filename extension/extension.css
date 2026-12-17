@@ -1,14 +1,13 @@
 /* Отличия панели расширения от сайта */
 
 /* Бот, расстановка позиции и ссылка на расширение нужны только на сайте */
-#edit, #playBot, .credit .get { display: none; }
+#edit, #playBot, .get { display: none !important; }
 #playBot ~ #openReview { border-left: 0; }
 
 /* Подсказки и запись партии мельче: главное в узкой панели — доска */
 @media (max-width: 919px) {
   .hints, .hints.top { min-height: 36px; border-radius: 10px; }
   .hint { grid-template-columns: 14px minmax(0, 1fr); column-gap: 6px; height: 36px; }
-  .hint__level { font-size: 10px; line-height: 12px; }
   .hint__n { width: 14px; height: 14px; font-size: 9px; }
   .hint__san { font-size: 13px; line-height: 16px; }
   .hint__san.long { font-size: 12px; }
@@ -24,4 +23,12 @@
   .moves li + li { border-top: 0; }
   .moves button { height: 22px; margin: 1px 0; padding: 0 6px; border-radius: 6px; }
   .moves em { width: 14px; height: 14px; }
+}
+
+/* Запись партии занимает всё свободное место до низа панели. Свои размеры список не навязывает (contain),
+   поэтому длинная партия прокручивается внутри него, а не растягивает страницу.
+   Пустые строки сетки нулевые: остальные блоки встают в них по порядку, список — всегда в последней */
+@media (max-width: 919px) and (min-height: 481px), (max-width: 919px) and (orientation: portrait) {
+  .stage { grid-template-rows: 28px 20px auto repeat(12, max-content) 1fr; }
+  .moves, #review > .moves { grid-row: 16; contain: size; height: auto; min-height: 132px; max-height: none; }
 }

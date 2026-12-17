@@ -21,3 +21,17 @@ export function reconcile(previous,pieces,history=[],explicitFen=null){
  if(field===START_FEN.split(' ')[0])return {fen:START_FEN,start:START_FEN,moves:[]};
  return {field};
 }
+
+/**
+ * Началась ли на странице новая партия. now и seen — { session, total }: номер подключения к странице и длина
+ * записи партии, сейчас и в прошлый раз. Шаги назад по старой партии запись не укорачивают, поэтому её не выдают за новую.
+ */
+export function isNewGame({url,start,session,total},seen){
+ const path=new URL(url).pathname;
+ if(start!==START_FEN||total>2||/^\/(analysis|study)(\/|$)/.test(path))return false;
+ const other=!seen||seen.session!==session;
+ if(!other&&seen.total>2)return true; // реванш на той же странице
+ // Пустая доска бывает и до начала игры: верим ей только на странице самой партии.
+ if(total===0)return other&&!/^\/(play|live|game\/computer)(\/online|\/computer)?\/?$/.test(path);
+ return other||seen.total===0;
+}

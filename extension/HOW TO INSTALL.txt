@@ -1,0 +1,42 @@
+CHESS ASSISTANT FOR CHROME
+
+You need Chrome 116 or newer, on a computer.
+
+
+INSTALL
+
+1. Unzip the downloaded file into a folder you will keep.
+   If you delete the folder later, the extension stops working.
+
+2. In Chrome, open this address:  chrome://extensions
+
+3. Turn on "Developer mode" in the top right corner.
+
+4. Click "Load unpacked" and choose the unzipped folder
+   (the one with this file in it).
+
+Done. Open a board on Lichess or Chess.com and click the
+Chess Assistant icon, or press Alt + Shift + C.
+
+Can't see the icon? Click the puzzle piece next to the
+address bar and pin Chess Assistant.
+
+
+UPDATE
+
+1. Download the new ZIP and replace the files in your folder.
+2. Open chrome://extensions and click the reload arrow
+   on the Chess Assistant card.
+
+
+REMOVE
+
+Open chrome://extensions, click "Remove" on the card,
+then delete the folder.
+
+
+WARNING
+
+Using it in games against other people is at your own risk.
+Lichess and Chess.com do not allow help during such games
+and can close your account.

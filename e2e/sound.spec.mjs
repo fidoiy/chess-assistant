@@ -32,3 +32,16 @@ test('ход и взятие звучат, шаг назад — нет', async 
   await page.locator('#redo').click();
   await expect.poll(() => count(page)).toBe(2);
 });
+
+test('анализ партии звучит, пока растёт процент, и в конце', async ({ page }) => {
+  await open(page);
+  await settled(page);
+  await page.locator('#openReview').click();
+  await page.locator('#source').fill('1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. d3 Be7 5. O-O O-O 6. Re1 d6');
+  await page.locator('#reviewGo').click();
+  await expect(page.locator('#review-report')).toBeVisible({ timeout: 60_000 });
+  await expect.poll(() => count(page)).toBeGreaterThan(1);
+  const done = await count(page);
+  await page.waitForTimeout(500);
+  expect(await count(page)).toBe(done); // после отчёта тишина
+});

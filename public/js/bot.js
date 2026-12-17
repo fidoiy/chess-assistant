@@ -28,3 +28,21 @@ export function coach(move, before) {
   if (FAULTS.includes(move.rating)) return { title, text: `${best ? `${best} was stronger. ` : ''}Press Back to try again.` };
   return { title, text: PRAISE[move.rating] || (best ? `${best} was a little better.` : '') };
 }
+
+/** Ответ на предложение ничьей. share — шансы бота от 0 до 1, plies — сделано полуходов, men — фигур на доске. */
+export function judgeDraw({ share, plies, men }) {
+  if (share > 0.3 && plies < 20 && men > 20) return { yes: false, text: 'It is too early for a draw. Let’s play on.' };
+  if (share > 0.53) return { yes: false, text: 'The bot likes its position and wants to play on.' };
+  return { yes: true };
+}
+
+/**
+ * Чего хочет сам бот. scores — его оценки перед последними ходами в сотых пешки, плюс — в его пользу.
+ * Сдаётся только сильный бот: остальным ставят мат, в этом и смысл учёбы.
+ */
+export function botWish({ scores, level, plies }) {
+  const all = (n, fits) => scores.length >= n && scores.slice(-n).every(fits);
+  if (level === 'hard' && all(3, (v) => v <= -1000)) return 'resign';
+  if (plies >= 60 && all(6, (v) => Math.abs(v) <= 25)) return 'draw';
+  return null;
+}

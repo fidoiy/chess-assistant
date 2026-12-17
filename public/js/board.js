@@ -73,7 +73,10 @@ export class Board {
     this.mark = document.createElement('div');
     this.mark.className = 'mark';
     this.mark.setAttribute('role', 'status');
-    root.append(this.lines, this.svg, this.mark, this.fx);
+    this.mate = document.createElement('div');
+    this.mate.className = 'mate';
+    this.mate.setAttribute('aria-hidden', 'true');
+    root.append(this.lines, this.svg, this.mate, this.mark, this.fx);
     this.buildSquares();
 
     this.grid.addEventListener('pointerdown', (e) => {
@@ -143,11 +146,12 @@ export class Board {
    * motion.dropped — клетка, куда фигуру донесли мышью (её не двигаем);
    * motion.quick — быстрый показ партии, фигура успевает доехать до следующего хода;
    * motion.capture — сделан ход: побитая фигура рассыпается, а не просто исчезает.
+   * mate — это мат: над королём встаёт значок;
    * check — клетка короля под шахом, attackers — клетки фигур, которые его объявили.
    */
-  render({ pieces, side, last, check, attackers = [], selected, targets = [], motion = {} }) {
+  render({ pieces, side, last, check, mate = false, attackers = [], selected, targets = [], motion = {} }) {
     const flipped = side !== this.side;
-    this.view = { pieces, last, check, attackers };
+    this.view = { pieces, last, check, mate, attackers };
     if (flipped) { this.side = side; this.buildSquares(); }
     const before = this.pieces;
     this.pieces = { ...pieces };
@@ -166,10 +170,11 @@ export class Board {
         to && 'to',
         to && code && 'full',
       ].filter(Boolean).join(' ');
-      el.setAttribute('aria-label', `${sq}${code ? `, ${pieceName(code)}` : ''}${sq === check ? ', in check' : ''}${to ? ', legal move' : ''}`);
+      el.setAttribute('aria-label', `${sq}${code ? `, ${pieceName(code)}` : ''}${sq === check ? (mate ? ', checkmated' : ', in check') : ''}${to ? ', legal move' : ''}`);
     }
 
     this.drawThreat(check, attackers);
+    this.drawMate(mate ? check : null);
     this.layer.textContent = '';
     const els = {};
     for (const [sq, code] of Object.entries(pieces)) this.layer.append((els[sq] = this.pieceAt(sq, code)));
@@ -465,6 +470,18 @@ export class Board {
     };
     draw(0);
     requestAnimationFrame(frame);
+  }
+
+  /** Значок мата над королём; null — мата нет. */
+  drawMate(king) {
+    const key = king ? `${king}${this.side}` : '';
+    if ((this.mate.dataset.key || '') === key) return; // не повторять появление на каждой отрисовке
+    this.mate.dataset.key = key;
+    this.mate.innerHTML = king ? '<svg viewBox="0 0 24 24"><path d="M10 6.5 8.5 17.5M15.5 6.5 14 17.5M6.5 10h11M6 14h11"/></svg>' : '';
+    if (!king) return;
+    const [x, y] = this.xy(king);
+    this.mate.style.left = `${x * 12.5}%`;
+    this.mate.style.top = `${y * 12.5}%`;
   }
 
   /** Значок качества хода над фигурой; announce — с подписью, которая затем прячется. */
