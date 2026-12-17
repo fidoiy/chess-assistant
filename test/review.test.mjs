@@ -107,11 +107,12 @@ test('точность: без ошибок 100, зевок снижает то�
 
 test('звуки: у каждого события свой, файлы короткие и не перегружены', async () => {
   assert.deepEqual(['e4', 'exd5', 'O-O', 'O-O-O', 'Bxf7+', 'O-O+', 'Qh4#'].map((s) => soundOf(s)),
-    ['move', 'capture', 'castle', 'castle', 'check', 'check', 'end']);
-  assert.equal(soundOf('Kb6', true), 'end');
+    ['move', 'capture', 'castle', 'castle', 'check', 'check', 'win']);
+  assert.equal(soundOf('Qh4#', true, false), 'lose');
+  assert.equal(soundOf('Kb6', true), 'draw');
   const dir = new URL('../public/sounds/', import.meta.url);
   const files = (await readdir(dir)).filter((f) => f.endsWith('.wav'));
-  assert.deepEqual(files.sort(), ['capture.wav', 'castle.wav', 'check.wav', 'end.wav', 'move.wav']);
+  assert.deepEqual(files.sort(), ['capture.wav', 'castle.wav', 'check.wav', 'draw.wav', 'end.wav', 'lose.wav', 'move.wav', 'resign.wav', 'win.wav']);
   for (const f of files) {
     const data = await readFile(new URL(f, dir));
     const samples = Array.from({ length: (data.length - 44) / 2 }, (_, i) => data.readInt16LE(44 + i * 2) / 32768);

@@ -201,3 +201,18 @@ test('бот: тренер называет ход сильнее и хвали�
   assert.equal(coach({ ...move, rating: null }, before).text, 'Checking your move…');
   assert.equal(coach(null).title, 'Make your move');
 });
+
+test('бот: когда соглашается на ничью, предлагает её и сдаётся', async () => {
+  const { botWish, judgeDraw } = await import('../public/js/bot.js');
+  assert.equal(judgeDraw({ share: 0.5, plies: 4, men: 32 }).yes, false); // рано
+  assert.equal(judgeDraw({ share: 0.1, plies: 4, men: 32 }).yes, true); // проигрывает
+  assert.equal(judgeDraw({ share: 0.5, plies: 40, men: 24 }).yes, true); // равная
+  assert.equal(judgeDraw({ share: 0.8, plies: 40, men: 24 }).yes, false); // выигрывает
+  assert.equal(judgeDraw({ share: 0.5, plies: 0, men: 6 }).yes, true); // расставленный эндшпиль
+  const lost = [-200, -1200, -1500, -10000];
+  assert.equal(botWish({ scores: lost, level: 'hard', plies: 40 }), 'resign');
+  assert.equal(botWish({ scores: lost, level: 'easy', plies: 40 }), null);
+  const flat = [0, 10, -10, 5, 0, 0];
+  assert.equal(botWish({ scores: flat, level: 'easy', plies: 60 }), 'draw');
+  assert.equal(botWish({ scores: flat, level: 'easy', plies: 30 }), null);
+});

@@ -103,6 +103,9 @@ button { cursor: pointer; }
 .sq.check::after { content: ""; position: absolute; inset: 4%; border-radius: 13%; border: 3px solid rgb(214 40 30); opacity: 0; animation: alarm .7s ease-out .25s 2; }
 @keyframes alarm { from { opacity: .9; } to { opacity: 0; transform: scale(1.6); } }
 .threat circle { fill: #c2261c; animation: preview .3s var(--ease) .25s backwards; }
+/* Мат: подсветка та же, что у шаха, а над королём значок # */
+.mate { position: absolute; z-index: 7; width: 12.5%; height: 12.5%; pointer-events: none; }
+.mate svg { position: absolute; top: 3px; right: 3px; width: 40%; height: 40%; padding: 1px; border-radius: 50%; background: #c2261c; box-shadow: 0 0 0 1.5px #fff, 0 1px 4px rgb(0 0 0 / .35); fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; animation: stamp .45s cubic-bezier(.3, 1.5, .5, 1) .22s backwards; }
 .sq.over::before { box-shadow: inset 0 0 0 4px rgb(27 122 67 / .7); }
 /* Режим стирания: красная рамка вокруг доски и метка на фигуре под курсором */
 .board.erasing { box-shadow: 0 0 0 3px var(--danger); }
@@ -178,6 +181,9 @@ button { cursor: pointer; }
 .promo button { width: calc(var(--size) / 6.5); aspect-ratio: 1; border: 0; border-radius: 10px; background: center / 88% no-repeat; }
 .promo button:hover, .promo button:focus-visible { background-color: #dcdcd7; }
 
+/* Конфетти при победе и проигрыше */
+.salute { position: fixed; inset: 0; z-index: 20; width: 100%; height: 100%; pointer-events: none; }
+
 /* Панель */
 .panel { display: flex; flex-direction: column; min-width: 0; height: var(--size); min-height: 368px; grid-area: 1 / 2; margin-top: calc(var(--strip) + 8px); }
 .tag { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; color: var(--fg-64); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -195,7 +201,8 @@ h1 { font-size: 34px; line-height: 1.1; font-weight: 500; letter-spacing: -.035e
 
 /* Цельная полоса, разделённая на равные части */
 .hints { grid-area: bottom; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-radius: 12px; overflow: hidden; }
-.hint + .hint, .bar button + button { border-left: 1px solid var(--line); }
+/* Черта — только между видимыми кнопками */
+.hint + .hint, .bar button:not([hidden]) ~ button { border-left: 1px solid var(--line); }
 .hints.top { grid-area: top; }
 .hint {
   display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; column-gap: 10px;
@@ -206,9 +213,7 @@ h1 { font-size: 34px; line-height: 1.1; font-weight: 500; letter-spacing: -.035e
 @media (hover: hover) { button.hint:hover, .bar button:hover:not(:disabled, [aria-pressed="true"]) { background: var(--soft-hover); } }
 button.hint:active, .bar button:active:not(:disabled, [aria-pressed="true"]) { background: var(--line); }
 .hint__n { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: #fff; font-size: 12px; line-height: 1; font-weight: 600; }
-/* Уровень сверху, под ним ход с оценкой на одной базовой линии */
-.hint__text { display: grid; }
-.hint__level { font-size: 11px; line-height: 14px; color: var(--fg-64); }
+/* Ход с оценкой на одной базовой линии */
 .hint__line { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
 .hint__san { font-size: 16px; line-height: 20px; font-weight: 500; letter-spacing: -.02em; }
 .hint__score { font-size: 13px; line-height: 20px; color: var(--fg-64); font-variant-numeric: tabular-nums; }
@@ -233,6 +238,9 @@ button.hint:active, .bar button:active:not(:disabled, [aria-pressed="true"]) { b
 .bar--setup { margin-top: var(--space); flex: none; }
 .bar--nav button { grid-auto-flow: column; justify-content: center; gap: 4px; font-size: 13px; line-height: 16px; white-space: nowrap; }
 .bar--nav svg { width: 18px; height: 18px; }
+#setup button, #botModes button, #botBack { grid-auto-flow: column; justify-content: center; gap: 6px; white-space: nowrap; }
+#setup svg, #botModes svg, #botBack svg { width: 18px; height: 18px; }
+#playBot:not([hidden]) ~ #openReview svg { display: none; } /* на главном экране кнопки без значков */
 
 /* Настройки строками: название слева, значение справа */
 .list { margin-top: var(--space); }
@@ -242,7 +250,7 @@ button.hint:active, .bar button:active:not(:disabled, [aria-pressed="true"]) { b
 .line > span { color: var(--fg-64); }
 #bot + .bar { margin-top: 8px; }
 #bot:not([hidden]) + .bar { margin-top: var(--space); }
-#bot:has(#botCoach[hidden]) + .bar { margin-top: 8px; }
+#bot:not([hidden]):has(#botCoach[hidden]) + .bar { margin-top: 8px; }
 /* Пара фигур перед названием строки */
 #editor .line > span { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .duo { display: flex; justify-content: center; flex: none; width: 44px; height: 30px; padding: 2px; border-radius: 8px; background: var(--sq-light); }
@@ -286,11 +294,11 @@ button.hint:active, .bar button:active:not(:disabled, [aria-pressed="true"]) { b
 @media (hover: hover) { .moves button:not([aria-current]):hover { background: var(--soft); } }
 
 .credit { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 var(--pad) calc(16px + env(safe-area-inset-bottom)); font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-64); }
-.credit a { color: var(--fg); font-weight: 600; text-underline-offset: 3px; }
-.credit .get { font-weight: 400; }
-/* Расширения есть только у Chrome на компьютере */
-.credit .get { display: none; margin-left: 12px; padding-left: 16px; border-left: 1px solid var(--line); }
-@media (hover: hover) and (pointer: fine) { .credit .get { display: inline; } }
+.credit a { color: var(--fg); font-weight: 600; text-decoration: none; text-underline-offset: 3px; }
+@media (hover: hover) { .credit a:hover { text-decoration: underline; } }
+/* Ссылка на расширение — только на компьютере: на телефоне его не поставить */
+.credit .get { display: none; margin-left: 12px; padding-left: 16px; border-left: 1px solid var(--line); color: inherit; font-weight: 400; text-decoration: none; transition: color .2s; }
+@media (hover: hover) and (pointer: fine) and (min-width: 920px) { .credit .get { display: inline; } .credit .get:hover { color: var(--fg); text-decoration: underline; } }
 .credit .rights { margin-left: 12px; padding-left: 16px; border-left: 1px solid var(--line); font-size: inherit; font-weight: 400; }
 @media (max-width: 540px) { .credit { flex-wrap: wrap; } .credit .rights { flex-basis: 100%; margin: 0; padding: 0; border: 0; text-align: center; } }
 
@@ -310,6 +318,7 @@ button.hint:active, .bar button:active:not(:disabled, [aria-pressed="true"]) { b
 .bar .main { background: var(--fg); color: var(--on-fg); }
 @media (hover: hover) { .bar button.main:hover:not(:disabled) { background: var(--fg-hover); } }
 .bar .main:active:not(:disabled) { background: var(--fg-72); }
+.bar .main:disabled { background: var(--soft); color: var(--fg-64); opacity: .6; }
 #review .bar { margin-top: var(--space); }
 #review .bar button { grid-auto-flow: column; justify-content: center; gap: 4px; height: 40px; white-space: nowrap; }
 #review .bar svg { width: 18px; height: 18px; }
@@ -358,7 +367,7 @@ progress::-moz-progress-bar { background: var(--m1); }
 .report > * { flex: none; }
 #headline { font-size: 14px; line-height: 20px; color: var(--fg-72); }
 /* Имена, точность и счёт ходов в одних колонках: белые по левому краю сетки, чёрные по правому */
-.report .report__table { flex: 0 1 auto; min-height: 0; margin-top: 12px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.report .report__table { flex: 0 1 auto; min-height: 0; margin-top: 28px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .report table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; line-height: 24px; }
 .report td, .report th { padding: 0; font-weight: 400; }
 .report td { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -387,14 +396,12 @@ progress::-moz-progress-bar { background: var(--m1); }
 #playBot { background: var(--accent); color: #fff; }
 @media (hover: hover) { .bar #playBot:hover { background: #166638; } }
 .bar #playBot:active { background: #11522d; }
-#playBot[hidden] + button { border-left: 0; }
 
 #review-load label[for] { display: block; margin-top: 8px; font-size: 14px; line-height: 20px; color: var(--fg-64); }
 textarea { display: block; width: 100%; margin-top: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: inherit; font: inherit; font-size: 14px; line-height: 20px; resize: vertical; }
 /* Что распознано: значок, вывод и подробность. Место занято всегда, кнопки не прыгают */
 .found { --tone: var(--fg-64); display: grid; align-content: center; min-height: 56px; margin-top: 8px; font-size: 13px; line-height: 18px; color: var(--fg-64); }
-.found:not(.ok, .busy, .bad) { align-content: start; }
-.found:is(.ok, .busy, .bad) { grid-template-columns: 32px minmax(0, 1fr); column-gap: 12px; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--tone) 11%, transparent); }
+.found:is(.ok, .busy, .bad) { grid-template-columns: 32px minmax(0, 1fr); column-gap: 12px; }
 .found.ok { --tone: var(--m1); }
 .found.bad { --tone: var(--danger); }
 .found i { grid-row: span 2; align-self: center; width: 32px; height: 32px; border-radius: 50%; background: var(--tone); }
@@ -408,8 +415,12 @@ textarea { display: block; width: 100%; margin-top: 8px; padding: 8px 12px; bord
 @keyframes spin { to { transform: rotate(1turn); } }
 @keyframes tick { from { stroke-dashoffset: 17; } }
 textarea { transition: border-color .2s; }
+textarea:focus-visible { outline-offset: -1px; } /* ложится на рамку: обводка одна */
 textarea:has(+ .found.ok) { border-color: var(--m1); }
 .tip { margin: 8px 0; font-size: 13px; line-height: 18px; color: var(--fg-64); }
+/* Перед подсказкой — лампочка: это совет, а не результат */
+.tip, .found:not(.ok, .busy, .bad), .help:not(.on, .erase) { display: flex; align-items: center; gap: 10px; }
+:is(.tip, .found:not(.ok, .busy, .bad), .help:not(.on, .erase, :empty))::before { content: ""; flex: none; width: 22px; height: 22px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 17c0-1.8-.8-2.6-1.7-3.6a6 6 0 1 1 9.4 0c-.9 1-1.7 1.8-1.7 3.6ZM9.8 20h4.4'/%3E%3C/svg%3E") center / contain no-repeat; }
 
 @media (max-width: 1100px) { :root { --panel: 350px; --gap: 32px; } .hint { column-gap: 8px; padding: 0 8px; } }
 
@@ -460,6 +471,12 @@ textarea:has(+ .found.ok) { border-color: var(--m1); }
   .pick span { padding: 0; }
   /* Кнопки компактные, но зона нажатия — вся высота строки */
   .pick input { inset: -8px 0; height: 48px; }
+  /* Сторона и время на ход — рядом: подпись сверху, переключатель под ней. С ботом времени нет, сторона во всю ширину */
+  #play:not(:has(> .list[hidden])) > :is(#side, .list) { grid-row: var(--pair, 2); width: calc(50% - 6px); margin-top: 8px; }
+  #play > .list { justify-self: end; }
+  #play:not(:has(> .list[hidden])) :is(#side, #time) { flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; height: auto; font-size: 13px; line-height: 18px; }
+  #play:not(:has(> .list[hidden])) :is(#side, #time) .pick { width: 100%; font-size: 14px; }
+  #play:not(:has(> .list[hidden])) > .bar--nav { margin-top: 12px; }
   .moves { order: 1; min-height: 0; max-height: 205px; margin-top: var(--space); font-size: 15px; overscroll-behavior: contain; }
   .moves:empty { display: none; }
   .moves button { height: 36px; }
@@ -476,7 +493,12 @@ textarea:has(+ .found.ok) { border-color: var(--m1); }
 @media (max-width: 540px) {
   :root { --pad: 12px; }
   .stage { --size: min(100vw - 2 * var(--pad), max(100svh - 176px, 280px)); }
+  /* Кнопки узкие: значок над подписью, ей достаётся вся ширина */
+  .bar--nav button, #botModes button, #playBot[hidden] ~ button { grid-auto-flow: row; gap: 2px; height: 48px; font-size: 12px; line-height: 16px; }
+  #botModes button, #playBot[hidden] ~ button { font-size: 13px; }
+  #botBack svg { display: none; }
 }
+@media (max-width: 360px) { .bar--setup button { font-size: 13px; letter-spacing: -.01em; } }
 @media (max-width: 370px) { #editor .pick { width: 120px; } .duo { width: 40px; } #editor .line > span { gap: 8px; font-size: 14px; } }
 /* Длинный ход и оценка рядом не помещаются: важнее ход */
 @media (max-width: 380px) { .hint__san.long + .hint__score { display: none; } }
@@ -504,7 +526,7 @@ textarea:has(+ .found.ok) { border-color: var(--m1); }
    Панель «растворяется», её части становятся строками сцены */
 @media (max-width: 919px) and (min-height: 481px), (max-width: 919px) and (orientation: portrait) {
   .stage { grid-template: 28px 20px auto / minmax(0, 1fr) auto; padding-top: calc(12px + env(safe-area-inset-top)); padding-inline: max(var(--pad), (100vw - var(--size)) / 2); }
-  #play, #editor { display: contents; }
+  #play, #editor { display: contents; --pair: 4; }
   #review { display: contents; }
   #play > *, #editor > *, #review > * { grid-column: 1 / -1; }
   .topbar { grid-area: 1 / 2 / 3 / 3; align-self: center; height: auto; }

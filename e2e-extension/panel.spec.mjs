@@ -149,3 +149,49 @@ test('доска следует за страницей анализа и воз
   await expect(page.locator('#title')).toHaveText('White moves');
   await expect(page.locator('#moves button')).toHaveCount(0);
 });
+
+// Страница партии, на которой ходы меняются без перезагрузки.
+const liveBoard = (moves) => {
+  const sq = (s) => 'abcdefgh'.indexOf(s[0]) + 1 + s[1];
+  const all = {};
+  START.forEach((p, i) => { const f = 'abcdefgh'[i]; all[`${f}1`] = `w${p}`; all[`${f}2`] = 'wp'; all[`${f}7`] = 'bp'; all[`${f}8`] = `b${p}`; });
+  for (const [from, to] of moves.map(([m]) => [m.slice(0, 2), m.slice(2)])) { all[to] = all[from]; delete all[from]; }
+  return `<wc-chess-board style="display:block;width:400px;height:400px">${Object.entries(all).map(([s, p]) => `<div class="piece ${p} square-${sq(s)}"></div>`).join('')}</wc-chess-board>`
+    + `<wc-simple-move-list>${moves.map(([, san]) => `<div class="node">${san}</div>`).join('')}</wc-simple-move-list>`;
+};
+/** Как на настоящем сайте: доска и список ходов остаются, меняется их содержимое. */
+const redraw = (tab, moves) => tab.evaluate((html) => {
+  const next = new DOMParser().parseFromString(html, 'text/html');
+  for (const name of ['wc-chess-board', 'wc-simple-move-list']) document.querySelector(name).innerHTML = next.querySelector(name).innerHTML;
+}, liveBoard(moves));
+const MATE = [['f2f3', 'f3'], ['e7e5', 'e5'], ['g2g4', 'g4'], ['d8h4', 'Qh4#']];
+
+test('новая партия на странице сама закрывает разбор, ходы прежней — нет', async ({ context, page }) => {
+  await context.route('https://www.chess.com/**', (r) => r.fulfill({ contentType: 'text/html', body: liveBoard(r.request().url().endsWith('/1') ? MATE.slice(0, 3) : []) }));
+  const tab = await context.newPage();
+  await tab.goto('https://www.chess.com/game/1');
+  await tab.bringToFront();
+  await expect(page.locator('#moves button')).toHaveCount(3);
+  await page.evaluate(() => document.getElementById('openReview').click());
+  await expect(page.locator('#review')).toBeVisible();
+  await redraw(tab, MATE); // прежняя партия закончилась
+  await page.waitForTimeout(1500);
+  await expect(page.locator('#review')).toBeVisible();
+  await tab.goto('https://www.chess.com/game/2');
+  await expect(page.locator('#review')).toBeHidden();
+  await expect(page.locator('#title')).toHaveText('White moves');
+  await expect(page.locator('#moves button')).toHaveCount(0);
+  await expect(hints(page)).toHaveCount(3);
+});
+
+test('мат на странице партии: значок и конфетти', async ({ context, page }) => {
+  await context.route('https://www.chess.com/**', (r) => r.fulfill({ contentType: 'text/html', body: liveBoard(MATE.slice(0, 3)) }));
+  const tab = await context.newPage();
+  await tab.goto('https://www.chess.com/play/computer');
+  await tab.bringToFront();
+  await expect(page.locator('#moves button')).toHaveCount(3);
+  await redraw(tab, MATE);
+  await expect(page.locator('#title')).toHaveText('Checkmate');
+  await expect(page.locator('.mate svg')).toBeVisible();
+  await expect(page.locator('canvas.salute--lost')).toHaveCount(1);
+});

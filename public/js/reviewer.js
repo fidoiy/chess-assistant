@@ -6,12 +6,14 @@ import { drawMoveList, sanHtml } from './movelist.js';
 import { parseBoard } from './position.js';
 import { ratingIcon, RATINGS } from './rating.js';
 import { REPORT, Review } from './review.js';
+import { lament, salute, stopSalute } from './salute.js';
 import { playSound, soundOf } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
 const VIEWS = ['load', 'wait', 'report', 'steps'];
 const LINES = 2; // второй вариант нужен, чтобы узнать единственный сильный ход
 const LIMIT = { nodes: 100_000, movetime: 5000 }; // по узлам, а не по времени: оценки одинаковы на любом устройстве; больше узлов почти не уточняют, а телефон ждёт
+const TICKING = { every: 140, volume: 0.45 }; // звуки во время анализа: не чаще, мс, и тише обычных ходов
 const DOTS = ['brilliant', 'great', 'mistake', 'miss', 'missedWin', 'blunder'];
 const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.5l3.7 3.7 7.3-8"/></svg>';
 const CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5v6.5M12 17v.1"/></svg>';
@@ -68,6 +70,7 @@ export class Reviewer {
 
   close(then = this.onClose) {
     this.on = false;
+    stopSalute();
     this.review = null;
     this.pool.close();
     $('review').hidden = true;
@@ -215,10 +218,20 @@ export class Reviewer {
     const part = review.done / review.spots.length;
     $('reviewProgress').value = part;
     $('reviewCount').textContent = `${Math.round(part * 100)}%`;
-    if (n < 0) { this.show('report'); return; }
+    if (n < 0) { playSound('end'); this.show('report'); return; }
+    const before = this.at;
     // Партия идёт на доске вместе со шкалой: показываем последнюю позицию, до которой всё оценено.
     this.at = Math.max(0, n - 1);
+    if (this.at > before) this.tick();
     this.draw({ quick: true });
+  }
+
+  /** Процент растёт, на доске новый ход: он звучит. Ходы, пришедшие пачкой, сливаются в один звук. */
+  tick() {
+    const now = performance.now();
+    if (now - (this.ticked || 0) < TICKING.every) return;
+    this.ticked = now;
+    playSound(soundOf(this.review.moves[this.at - 1].san), 0, TICKING.volume);
   }
 
   fail() { if (this.view === 'wait') $('reviewFail').hidden = false; }
@@ -228,8 +241,11 @@ export class Reviewer {
     if (this.view !== 'steps' || n < 0 || n > this.review.moves.length) return;
     const forward = n === this.at + 1;
     this.at = n;
+    stopSalute();
     if (forward) this.knock();
     this.draw({ capture: forward });
+    const last = this.review.moves[n - 1];
+    if (forward && last.san.endsWith('#')) (last.color === this.side ? salute : lament)($('board'), 200);
   }
 
   back() { this.go(this.at - 1); }
@@ -237,7 +253,7 @@ export class Reviewer {
   knock() {
     const m = this.review.moves[this.at - 1];
     const ride = calm.matches ? 0 : slideTime(m.from.charCodeAt(0) - m.to.charCodeAt(0), m.from[1] - m.to[1]);
-    playSound(soundOf(m.san, this.review.spots[this.at].over), ride * 0.8);
+    playSound(soundOf(m.san, this.review.spots[this.at].over, m.color === this.side), ride * 0.8);
   }
 
   key(e) {
@@ -260,7 +276,7 @@ export class Reviewer {
     const last = review.moves[n - 1];
     board.render({
       pieces: parseBoard(spot.fen.split(' ')[0]), side, motion, last,
-      check: spot.check?.king, attackers: spot.check?.attackers,
+      check: spot.check?.king, mate: !!last?.san.endsWith('#'), attackers: spot.check?.attackers,
     });
     board.arrows([]);
     const r = this.view === 'steps' && last && RATINGS[last.rating];

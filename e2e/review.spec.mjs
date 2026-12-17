@@ -54,6 +54,7 @@ test('разбор партии с доски: отчёт, ходы, возвр�
   await page.locator('#reviewNext').click();
   expect(await place(page)).toBeCloseTo(before, 0);
   await expect(page.locator('#coachText')).toHaveText('Checkmate. White wins.');
+  await expect(page.locator('canvas.salute')).toHaveCount(1); // мат в разборе — тоже салют
   await expect(page.locator('#reviewNext')).toBeDisabled();
 
   await page.locator('#reviewBack').click();
@@ -79,6 +80,8 @@ test('разбор по PGN за чёрных, ошибки понятны, па
   await expect(page.locator('.sq.to')).toHaveCount(2);
   await page.locator('#openReview').click();
   await expect(page.locator('.sq.to, .sq.sel')).toHaveCount(0);
+  await page.locator('#source').fill('');
+  await expect(page.locator('#reviewGo')).toBeDisabled(); // нечего разбирать
   await page.locator('#source').fill('1. e4 e5 2. Nf3 *');
   await expect(page.locator('#found')).toContainText('not finished');
   await expect(page.locator('#reviewGo')).toBeDisabled();

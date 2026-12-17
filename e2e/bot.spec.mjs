@@ -2,14 +2,15 @@ import { expect, hints, open, press, settled, square, test } from './helpers.mjs
 
 test.describe.configure({ timeout: 60_000 });
 
-const play = async (page, level = 'Easy') => {
+const play = async (page, level = 'Easy', mode = 'Learn') => {
   await page.locator('#playBot').click();
+  await page.locator('#botModes').getByRole('button', { name: mode }).click();
   await page.locator('#botLevels').getByRole('button', { name: level }).click();
 };
-const start = async (page, options, level) => {
+const start = async (page, options, level, mode) => {
   await open(page, options);
   await settled(page);
-  await play(page, level);
+  await play(page, level, mode);
   await expect(page.locator('#tagText')).toHaveText('Your move');
 };
 const move = async (page, from, to, hasTouch) => {
@@ -41,30 +42,33 @@ test('учёба: бот отвечает, ход объяснён, подска
 });
 
 test('тренировка: ни подсказок, ни оценок', async ({ page, hasTouch }) => {
-  await start(page, {}, 'Hard');
-  await page.getByRole('radio', { name: 'Play' }).check();
+  await start(page, {}, 'Hard', 'Play bot');
   await expect(page.locator('#botCoach')).toBeHidden();
-  await expect(page.locator('#botHint')).toBeDisabled();
+  await expect(page.locator('#botHint')).toBeHidden();
   await expect(page.locator('#eval')).toHaveClass(/off/);
   await move(page, 'e2', 'e4', hasTouch);
   await expect(list(page)).toHaveCount(2);
   await expect(page.locator('.hint, #moves em, .mark b:visible')).toHaveCount(0);
   await page.reload();
   await expect(list(page)).toHaveCount(2); // партия и режим сохранились
-  await expect(page.getByRole('radio', { name: 'Play' })).toBeChecked();
-  await expect(page.locator('#botModeName')).toHaveText('Bot: Hard');
+  await expect(page.locator('#botCoach')).toBeHidden();
 });
 
-test('уровень выбирают кнопкой до партии, выбор можно отменить', async ({ page }) => {
+test('сначала режим, потом уровень; выбор можно отменить', async ({ page }) => {
   await open(page, { moves: ['e2e4'] });
   await settled(page);
   await page.locator('#playBot').click();
-  await expect(page.locator('#botLevels button')).toHaveText(['Easy', 'Medium', 'Hard', 'Cancel']);
+  await expect(page.locator('#botModes button')).toHaveText(['Play bot', 'Learn', 'Back']);
+  await expect(page.locator('#botLevels')).toBeHidden();
+  await page.locator('[data-mode=learn]').click();
+  await expect(page.locator('#botModes')).toBeHidden();
+  await expect(page.locator('#botLevels button')).toHaveText(['Easy', 'Medium', 'Hard', 'Back']);
+  await page.locator('#botBack').click();
   await page.locator('#botCancel').click();
   await expect(page.locator('#bot')).toBeHidden();
   await expect(list(page)).toHaveCount(1); // партия на месте
   await play(page, 'Medium');
-  await expect(page.locator('#botModeName')).toHaveText('Bot: Medium');
+  await expect(page.locator('#bot')).toBeVisible();
   await expect(page.locator('#botLevels')).toBeHidden(); // во время партии уровень не меняется
   await expect(list(page)).toHaveCount(0);
 });
@@ -97,6 +101,8 @@ test('мат боту заканчивает партию', async ({ page, hasTo
   await start(page, { start: '7k/5Q2/6K1/8/8/8/8/8 w - - 0 1', moves: [] });
   await move(page, 'f7', 'g7', hasTouch);
   await expect(page.locator('#title')).toHaveText('Checkmate');
+  await expect(page.locator('canvas.salute')).toHaveCount(1); // победа — салют
+  await expect(page.locator('canvas.salute')).toHaveCount(0, { timeout: 10_000 });
   await expect(page.locator('#tagText')).toHaveText('Game over');
   await page.waitForTimeout(800);
   await expect(list(page)).toHaveCount(1);
@@ -112,7 +118,7 @@ test('панель бота стоит по сетке на любой шири�
       const out = [];
       const r = (s) => document.querySelector(s).getBoundingClientRect();
       const nav = r('#play .bar--nav');
-      for (const s of ['#botMode', '#botCoach', '#setup', '#side']) {
+      for (const s of ['#botCoach', '#setup', '#side']) {
         if (Math.abs(r(s).left - nav.left) > 1 || Math.abs(r(s).right - nav.right) > 1) out.push(`${s} не по краям`);
       }
       for (const e of document.querySelectorAll('#play button, #play .pick span')) if (e.scrollWidth > e.clientWidth + 1) out.push(`${e.id || e.textContent} обрезан`);
@@ -122,4 +128,37 @@ test('панель бота стоит по сетке на любой шири�
       return out;
     }), `${width}×${height}`).toEqual([]);
   }
+});
+
+test('сдача: с вопросом, итог переживает перезагрузку, потом новая партия', async ({ page, hasTouch }) => {
+  await start(page);
+  await move(page, 'e2', 'e4', hasTouch);
+  await expect(list(page)).toHaveCount(2);
+  await page.locator('#botResign').click();
+  await page.locator('#resignNo').click();
+  await expect(page.locator('#title')).toHaveText('White moves');
+  await page.locator('#botResign').click();
+  await page.locator('#resignYes').click();
+  await expect(page.locator('#title')).toHaveText('You resigned');
+  await expect(page.locator('#note')).toHaveText('Black wins');
+  await expect(page.locator('canvas.salute--lost')).toHaveCount(1); // не салют, а тусклые бумажки
+  await page.reload();
+  await expect(page.locator('#title')).toHaveText('You resigned');
+  await page.locator('#botNew').click();
+  await expect(page.locator('#title')).toHaveText('White moves');
+  await expect(list(page)).toHaveCount(0);
+});
+
+test('ничья: в начале бот отказывается', async ({ page }) => {
+  await start(page, {}, 'Easy', 'Play bot');
+  await page.locator('#botDraw').click();
+  await expect(page.locator('#botTitle')).toHaveText('Draw declined');
+  await expect(page.locator('#botDraw')).toBeDisabled();
+});
+
+test('ничья в равном эндшпиле', async ({ page }) => {
+  await start(page, { start: '4k3/p6r/8/8/8/8/P6R/4K3 w - - 0 1', moves: [] }, 'Easy', 'Play bot');
+  await page.locator('#botDraw').click();
+  await expect(page.locator('#title')).toHaveText('Draw');
+  await expect(page.locator('#note')).toHaveText('By agreement');
 });

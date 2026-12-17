@@ -1,18 +1,18 @@
 import { Board, calm, pieceName, pieceUrl, slideTime } from './board.js';
 import { readBook } from './book.js';
-import { coach, LEVELS } from './bot.js';
+import { botWish, coach, judgeDraw, LEVELS } from './bot.js';
 import { Engine } from './engine.js';
 import { Game, lineToSan } from './game.js';
 import { drawMoveList, sanHtml } from './movelist.js';
 import { quickRating, ratingIcon, RATINGS, rateMove } from './rating.js';
 import { Reviewer } from './reviewer.js';
 import { buildFen, castlingPossible, checkFen, cleanCastling, parseBoard, START_FEN } from './position.js';
+import { lament, salute, stopSalute } from './salute.js';
 import { playSound, soundOf } from './sound.js';
 import { formatScore, whiteScore, whiteShare } from './uci.js';
 
 const $ = (id) => document.getElementById(id);
 const HINTS = 3;
-const LEVEL_NAMES = ['Excellent', 'Good', 'Norm']; // по месту среди трёх лучших
 let following = false;
 let externalSession = null;
 let externalPlacement = null;
@@ -41,13 +41,17 @@ function loadBot() {
   if (inExtension || !s?.on) return null;
   let parked = null;
   try { if (s.parked) parked = new Game(s.parked.start, s.parked.moves, s.parked.cursor); } catch { /* повреждённые данные */ }
-  return { ...botTaste(s), hinted: false, parked };
+  const end = typeof s.end?.title === 'string' ? { title: s.end.title, note: String(s.end.note), share: Number(s.end.share) } : null;
+  return { ...botTaste(s), hinted: false, parked, ...freshTalk(), end };
 }
+/** Разговор с ботом в одной партии: end — итог без мата (сдача, ничья), said — реплика, scores — оценки бота,
+    asked и offered — на каком полуходе о ничьей просил игрок и предлагал бот. */
+function freshTalk() { return { end: null, said: null, pondering: false, scores: [], asked: null, offered: -Infinity }; }
 const botTaste = (s) => ({ learn: s?.learn !== false, level: Object.hasOwn(LEVELS, s?.level) ? s.level : 'easy' });
 
 let game = loadGame();
 let side = store.get('side') === 'b' ? 'b' : 'w';
-let bot = loadBot(); // { learn, level, hinted, parked — партия, отложенная на время игры с ботом }; null — бота нет
+let bot = loadBot(); // { learn, level, hinted, parked — партия, отложенная на время игры с ботом, и freshTalk }; null — бота нет
 let movetime = [1000, 3000, 8000].includes(store.get('time')) ? store.get('time') : 1000;
 let selected = null;
 let lines = null;    // готовые подсказки для текущей позиции
@@ -62,7 +66,9 @@ let played = null;       // только что сделанный ход: ег�
 /* ---------- Доска ---------- */
 const canGrab = (sq) => !following && !reviewer?.on && (edit
   ? !!edit.pieces[sq]
-  : !asking && !botTurn() && board.pieces[sq]?.[0] === game.turn && !game.status().over);
+  : !asking && !botTurn() && board.pieces[sq]?.[0] === game.turn && !status().over);
+/** Партию заканчивают и правила, и договорённость с ботом. */
+const status = () => (bot?.end ? { over: true, ...bot.end } : game.status());
 
 const board = new Board($('board'), {
   grab: canGrab,
@@ -123,18 +129,24 @@ async function tryMove(from, to, dropped) {
 }
 
 function play(uci, dropped) {
-  if (asking || following || !game.play(uci)) return;
+  if (asking || following || bot?.end || !game.play(uci)) return;
   previous = null;
   played = game.last;
   moveSound(dropped);
   positionChanged({ capture: true, dropped });
+  celebrate();
+}
+
+/** Мат на доске: свой — салют, чужой — тусклые бумажки. */
+function celebrate() {
+  if (game.last.san.endsWith('#')) (game.last.color === side ? salute : lament)($('board'), 200);
 }
 
 /** Стук в момент, когда фигура встаёт на клетку; донесённая мышью уже стоит. */
 function moveSound(dropped) {
-  const { san, from, to } = game.last;
+  const { san, from, to, color } = game.last;
   const ride = dropped || calm.matches ? 0 : slideTime(from.charCodeAt(0) - to.charCodeAt(0), from[1] - to[1]);
-  playSound(soundOf(san, game.status().over), ride * .8);
+  playSound(soundOf(san, status().over, color === side), ride * .8);
 }
 
 function jump(to) {
@@ -143,13 +155,15 @@ function jump(to) {
   if (following || edit || asking || n === game.cursor || n < 0 || n > game.moves.length) return;
   const forward = n === game.cursor + 1;
   game.goTo(n);
+  if (bot) bot.scores = []; // оценки были для другого продолжения
   if (forward) moveSound();
   positionChanged();
 }
 
 function positionChanged(motion) {
   selected = null;
-  if (bot) bot.hinted = false;
+  stopSalute();
+  if (bot) { bot.hinted = false; hush(); }
   if (!following) store.set('game', game.serialize());
   if (!practice()) rateKnown(); // restore classifications for synchronized as well as local moves
   think();
@@ -162,10 +176,9 @@ function think() {
   lines = null;
   $('play').className = 'panel';
   if (!canAnalyze()) { engine.cancel(); return; }
-  const status = game.status();
-  if (status.over) {
+  if (status().over) {
     engine.cancel();
-    evals.set(posKey(game.cursor), { share: overShare(status), lines: [] });
+    if (game.status().over) evals.set(posKey(game.cursor), { share: overShare(game.status()), lines: [] });
     rateMoves();
     return;
   }
@@ -225,22 +238,25 @@ function stepTo(dir) {
 }
 
 function saveBot() {
-  store.set('bot', { on: bot.on !== false, learn: bot.learn, level: bot.level, parked: bot.parked?.serialize() });
+  store.set('bot', { on: bot.on !== false, learn: bot.learn, level: bot.level, parked: bot.parked?.serialize(), end: bot.end });
 }
 
-/** Кнопки уровней встают на место нижних кнопок; нажатие начинает партию. До её конца уровень не меняется. */
-let choosing = false;
-function choose(on) {
-  if (on && (bot || asking || following || edit || reviewer.on)) return;
-  choosing = on;
+/** Выбор идёт на месте нижних кнопок: сначала режим (botModes), потом уровень (botLevels) — он начинает партию.
+    До её конца уровень не меняется. null — выбора нет. */
+let choosing = null;
+const TALK = ['resignAsk', 'drawAsk']; // вопросы во время партии с ботом стоят на том же месте
+let learning = true; // режим, выбранный на первом шаге
+function choose(step) {
+  if (step && (!!bot !== TALK.includes(step) || asking || following || edit || reviewer.on)) return;
+  choosing = step;
   drawBot();
-  $(on ? 'botLevels' : 'setup').querySelector('button:not([hidden])').focus({ preventScroll: true });
+  $(step || 'setup').querySelector('button:not([hidden])').focus({ preventScroll: true });
 }
 
-function startBot(level) {
+function startBot(level, learn) {
   if (asking || following || edit || reviewer.on || bot) return;
   const used = game.moves.length || game.start !== START_FEN;
-  bot = { ...botTaste(store.get('bot')), level, hinted: false, parked: used ? game : null };
+  bot = { learn, level, hinted: false, parked: used ? game : null, ...freshTalk() };
   game = new Game(game.start); // расставленную позицию тоже можно разыграть с ботом
   previous = null;
   saveBot();
@@ -265,30 +281,112 @@ function moveBot() {
   engine.analyze({
     fen: game.start, moves: game.uciMoves, count: 1, movetime: 1000, ...LEVELS[bot.level],
     onProgress() {},
-    onDone: (_, uci) => setTimeout(() => {
-      if (epoch === analysisEpoch && canAnalyze() && botTurn()) play(uci);
+    onDone: ([best], uci) => setTimeout(() => {
+      if (epoch !== analysisEpoch || !canAnalyze() || !botTurn()) return;
+      const score = best.type === 'mate' ? Math.sign(best.value) * 10_000 : best.value;
+      bot.scores.push(score);
+      const wish = botWish({ scores: bot.scores, level: bot.level, plies: game.moves.length });
+      if (wish === 'resign') { finish({ title: 'Bot resigned', note: side === 'w' ? 'White wins' : 'Black wins', share: side === 'w' ? 1 : 0 }, true); return; }
+      play(uci);
+      // Предлагает ничью сам: в долгой ровной партии или при повторении, если ему не лучше.
+      const claim = game.status().note && score <= 0;
+      if (status().over || !(wish === 'draw' || claim) || game.cursor - bot.offered < 20) return;
+      bot.offered = game.cursor;
+      bot.said = { title: 'The bot offers a draw', text: 'Accept it, or just make your move to play on.' };
+      choosing = 'drawAsk';
+      drawBot();
     }, Math.max(0, 500 - (performance.now() - began))), // мгновенный ответ сбивает с толку
   });
 }
 
+/** Реплики и предложение ничьей относятся к одной позиции: любой ход их снимает. Вопрос о сдаче ответ бота переживает. */
+function hush() {
+  bot.said = null;
+  bot.pondering = false;
+  if (choosing === 'drawAsk' || (choosing === 'resignAsk' && status().over)) choosing = null;
+}
+
+/** Партия кончилась без мата. won — победил ли игрок; у ничьей его нет. */
+function finish(end, won) {
+  bot.end = end;
+  hush();
+  bot.hinted = false;
+  selected = null;
+  saveBot();
+  playSound(won === undefined ? 'draw' : won ? 'win' : 'resign');
+  think();
+  draw();
+  if (won !== undefined) (won ? salute : lament)($('board'));
+}
+
+/** Просить снова можно через три своих хода; повторение и правило 50 ходов — в любой момент. */
+const canAskDraw = () => !botTurn() && !bot.pondering
+  && (!!game.status().note || bot.asked === null || game.cursor < bot.asked || game.cursor >= bot.asked + 6);
+
+function askDraw() {
+  if (!bot || status().over || asking || !canAskDraw()) return;
+  const claim = game.status().note;
+  if (claim) { finish({ title: 'Draw', note: claim.split(':')[0], share: 0.5 }); return; }
+  const epoch = ++analysisEpoch;
+  const began = performance.now();
+  bot.asked = game.cursor;
+  bot.pondering = true;
+  bot.said = { title: 'Draw offered', text: 'The bot is thinking about it…' };
+  draw();
+  engine.analyze({
+    fen: game.start, moves: game.uciMoves, count: 1, movetime: 600, // в полную силу: решение честное на любом уровне
+    onProgress() {},
+    onDone: (raw) => setTimeout(() => {
+      if (epoch !== analysisEpoch || !bot || !canAnalyze()) return;
+      const white = whiteShare(whiteScore(raw[0], game.turn));
+      const answer = judgeDraw({ share: side === 'w' ? 1 - white : white, plies: game.cursor, men: Object.keys(parseBoard(game.fen.split(' ')[0])).length });
+      if (answer.yes) { finish({ title: 'Draw', note: 'By agreement', share: 0.5 }); return; }
+      bot.pondering = false;
+      bot.said = { title: 'Draw declined', text: answer.text };
+      if (bot.learn) think(); // вернуть прерванный анализ
+      draw();
+    }, Math.max(0, 900 - (performance.now() - began))),
+  });
+}
+
+function newBotGame() {
+  if (asking || !bot) return;
+  previous = game.moves.length ? game : null;
+  game = new Game(game.start);
+  Object.assign(bot, freshTalk());
+  saveBot();
+  positionChanged();
+}
+
 function drawBot() {
-  $('setup').hidden = choosing;
-  $('botLevels').hidden = !choosing;
-  for (const id of ['bot', 'botHint', 'botStop']) $(id).hidden = !bot;
+  const { over } = status();
+  $('setup').hidden = !!choosing;
+  for (const id of ['botModes', 'botLevels', ...TALK]) $(id).hidden = choosing !== id;
+  for (const id of ['bot', 'botStop']) $(id).hidden = !bot;
+  $('botHint').hidden = !bot?.learn || over;
+  for (const id of ['botDraw', 'botResign']) $(id).hidden = !bot || over;
+  $('botNew').hidden = !bot || !over;
+  $('openReview').hidden = !!bot && !over; // разбор — после партии
   for (const id of ['playBot', 'edit']) $(id).hidden = !!bot;
   $('time').parentNode.hidden = !!bot;
   $('eval').classList.toggle('off', practice());
   if (!bot) return;
-  for (const i of $('botMode').querySelectorAll('input')) i.checked = (i.value === 'learn') === bot.learn;
-  $('botModeName').textContent = `Bot: ${bot.level[0].toUpperCase()}${bot.level.slice(1)}`;
-  $('botCoach').hidden = !bot.learn;
-  $('botHint').disabled = !bot.learn || botTurn() || game.status().over;
+  $('botCoach').hidden = !bot.learn && !bot.said;
+  $('botDraw').disabled = !canAskDraw();
+  $('botDraw').title = canAskDraw() || botTurn() || bot.pondering ? 'Offer the bot a draw' : 'You can ask again in a few moves';
+  $('botHint').disabled = botTurn();
   $('botHint').setAttribute('aria-pressed', bot.hinted);
   drawCoach();
 }
 
-/** Слова о последнем ходе игрока. */
+/** Слова о последнем ходе игрока; реплика бота важнее. */
 function drawCoach() {
+  if (bot?.said) {
+    $('botIcon').innerHTML = '';
+    $('botTitle').textContent = bot.said.title;
+    $('botText').textContent = bot.said.text;
+    return;
+  }
   if (!bot?.learn) return;
   const n = game.last?.color === side ? game.cursor : game.cursor - 1;
   const m = game.moves[n - 1]?.color === side ? game.moves[n - 1] : null;
@@ -302,7 +400,7 @@ function drawCoach() {
 
 /* ---------- Оценка сделанных ходов ---------- */
 const posKey = (n) => game.keyAt(n);
-const overShare = (status) => (status.title === 'Checkmate' ? (game.turn === 'w' ? 0 : 1) : 0.5);
+const overShare = (status) => status.share ?? (status.title === 'Checkmate' ? (game.turn === 'w' ? 0 : 1) : 0.5);
 
 function remember(pos, raw, turn) {
   if (evals.size > 2000) evals.clear();
@@ -390,6 +488,7 @@ function draw(motion = {}) {
     pieces, side, motion, selected,
     last: game.last,
     check: game.check?.king,
+    mate: !!game.last?.san.endsWith('#'),
     attackers: game.check?.attackers,
     targets: selected ? game.legal(selected).map((m) => m.to) : [],
   });
@@ -405,8 +504,8 @@ function draw(motion = {}) {
 }
 
 function drawHints() {
-  const status = game.status();
-  const notes = status.note ? [status.note] : [];
+  const state = status();
+  const notes = state.note ? [state.note] : [];
   const box = $('hints');
   const visible = canHint() ? lines : null;
   const fresh = visible !== shown;
@@ -414,11 +513,11 @@ function drawHints() {
   box.textContent = '';
   box.classList.toggle('fresh', !!visible && fresh);
   box.classList.toggle('top', game.turn !== side); // подсказки стоят у стороны того, кто ходит
-  setTitle(status.title || (game.turn === 'w' ? 'White moves' : 'Black moves'));
+  setTitle(state.title || (game.turn === 'w' ? 'White moves' : 'Black moves'));
 
-  if (status.over) {
+  if (state.over) {
     $('tagText').textContent = 'Game over';
-    setEval(overShare(status), status.note);
+    setEval(overShare(state), state.note);
   } else if (lines?.length) {
     setTag(`Depth ${lines[0].depth}`);
     if (visible) visible.forEach((l, i) => box.append(hintCard(l, i)));
@@ -429,16 +528,16 @@ function drawHints() {
     setEval(whiteShare(lines[0].score), `Evaluation ${score}. Plus favors White, minus favors Black`);
   } else if (canHint()) {
     for (let i = 1; i <= Math.min(HINTS, game.legalCount); i++) {
-      box.insertAdjacentHTML('beforeend', `<div class="hint hint--wait n${i}"><span class="hint__n">${i}</span><span class="hint__text"><span class="hint__level">${LEVEL_NAMES[i - 1]}</span><b></b></span></div>`);
+      box.insertAdjacentHTML('beforeend', `<div class="hint hint--wait n${i}"><span class="hint__n">${i}</span><b></b></div>`);
     }
   }
-  if (!status.over && !lines?.length) {
+  if (!state.over && !lines?.length) {
     if (bot) setTag('');
     const known = evals.get(posKey(game.cursor));
     if (known) setEval(known.share, 'Cached evaluation');
     // Keep the previous valid percentage during a brief recalculation.
   }
-  $('alert').hidden = !game.check || status.over;
+  $('alert').hidden = !game.check || state.over;
   // Игрок взял фигуру: остаются только её лучшие клетки, без линий.
   const marks = (visible || []).map((l, rank) => ({ ...l, rank }));
   board.arrows(selected ? marks.filter((m) => m.from === selected) : marks, fresh && !selected, !!selected);
@@ -463,11 +562,10 @@ function hintCard(line, i) {
   const score = formatScore(line.score);
   const b = document.createElement('button');
   b.className = `hint n${i + 1}`;
-  b.setAttribute('aria-label', `${LEVEL_NAMES[i]}: ${first.san}, evaluation ${score}`);
+  b.setAttribute('aria-label', `Move ${i + 1}: ${first.san}, evaluation ${score}`);
   b.innerHTML = `<span class="hint__n">${i + 1}</span>`
-    + `<span class="hint__text"><span class="hint__level">${LEVEL_NAMES[i]}</span>`
     + `<span class="hint__line"><span class="hint__san${first.san.length > 5 ? ' long' : ''}">${first.san}</span>`
-    + `<span class="hint__score">${score}</span></span></span>`;
+    + `<span class="hint__score">${score}</span></span>`;
   b.onclick = () => play(line.uci);
   // Продолжение варианта показываем в строке статуса, чтобы не загромождать полоску.
   const tag = $('tagText');
@@ -628,14 +726,24 @@ $('openReview').onclick = () => {
   $('eval').classList.remove('off');
   reviewer.open(game.moves.length && (!externalPlacement || externalSession !== null) ? { start: game.start, moves: game.moves.map((m) => m.uci) } : null, side);
 };
-$('playBot').onclick = () => choose(true);
-$('botCancel').onclick = () => choose(false);
+$('playBot').onclick = () => choose('botModes');
+$('botCancel').onclick = () => choose(null);
+$('botBack').onclick = () => choose('botModes');
+for (const b of $('botModes').querySelectorAll('[data-mode]')) {
+  b.onclick = () => { learning = b.dataset.mode === 'learn'; choose('botLevels'); };
+}
 for (const b of $('botLevels').querySelectorAll('[data-level]')) {
-  b.onclick = () => { startBot(b.dataset.level); choose(false); };
+  b.onclick = () => { startBot(b.dataset.level, learning); choose(null); };
 }
 $('botStop').onclick = stopBot;
+$('botNew').onclick = newBotGame;
+$('botDraw').onclick = askDraw;
+$('botResign').onclick = () => choose('resignAsk');
+$('resignNo').onclick = () => choose(null);
+$('resignYes').onclick = () => finish({ title: 'You resigned', note: side === 'w' ? 'Black wins' : 'White wins', share: side === 'w' ? 0 : 1 }, false);
+$('drawYes').onclick = () => finish({ title: 'Draw', note: 'By agreement', share: 0.5 });
+$('drawNo').onclick = () => { bot.said = null; choose(null); };
 $('botHint').onclick = () => { bot.hinted = !bot.hinted; selected = null; draw(); };
-$('botMode').onchange = (e) => { bot.learn = e.target.value === 'learn'; bot.hinted = false; saveBot(); think(); draw(); };
 $('edit').onclick = openEditor;
 $('cancel').onclick = closeEditor;
 $('erase').onclick = () => setTool('erase');
@@ -666,6 +774,7 @@ $('redo').onclick = () => jump(stepTo(1) ?? game.cursor);
 $('restart').onclick = () => {
   if (asking || following) return;
   [game, previous] = previous ? [previous, null] : [new Game(bot ? game.start : START_FEN), game];
+  if (bot) { Object.assign(bot, freshTalk()); saveBot(); }
   positionChanged();
 };
 for (const i of $('side').querySelectorAll('input')) i.checked = i.value === side;
@@ -673,7 +782,7 @@ $('side').onchange = (e) => {
   if (following) { for (const i of $('side').querySelectorAll('input')) i.checked = i.value === side; return; }
   if (reviewer.on) return;
   side = e.target.value; store.set('side', side);
-  if (bot) bot.hinted = false;
+  if (bot) { bot.hinted = false; bot.scores = []; hush(); }
   selected = null; think(); draw();
 };
 for (const i of $('time').querySelectorAll('input')) i.checked = Number(i.value) === movetime;
@@ -715,7 +824,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowLeft') $('undo').click();
   else if (e.key === 'ArrowRight') $('redo').click();
   else if (['1', '2', '3'].includes(e.key) && shown?.[e.key - 1]) play(shown[e.key - 1].uci);
-  else if (e.key === 'Escape' && choosing) choose(false);
+  else if (e.key === 'Escape' && choosing) choose(null);
   else if (e.key === 'Escape' && selected) { selected = null; draw(); }
 });
 
@@ -763,6 +872,7 @@ function applyPosition(result, orientation, session) {
   played = advanced ? game.last : null;
   if (advanced) moveSound();
   positionChanged(advanced ? {capture:true} : undefined);
+  if (advanced) celebrate();
 }
 function applyUnavailable(data) {
   if (data) {
@@ -776,14 +886,16 @@ function applyUnavailable(data) {
 }
 // Review owns the existing board and evaluation bar until it is closed.
 // Keep only the latest external snapshot; never overwrite a review frame.
-function dispatchSync(apply) {
-  if (reviewer.on) { deferredSync = apply; return; }
+// Новая партия на странице важнее: разбор закрывается сам (готовый анализ остаётся в памяти).
+function dispatchSync(apply, fresh) {
+  if (reviewer.on && !fresh) { deferredSync = apply; return; }
+  if (reviewer.on) { deferredSync = null; reviewer.close(() => {}); scrollTo({ top: 0 }); }
   apply();
 }
 // Only the extension has this module; the site runs without it.
 if (inExtension) {
   import('../recognition/panel.js').then(({ connectRecognition }) => connectRecognition(
-    (...args) => dispatchSync(() => applyPosition(...args)),
+    (result, orientation, session, fresh) => dispatchSync(() => applyPosition(result, orientation, session), fresh),
     (data) => dispatchSync(() => applyUnavailable(data)),
   ));
 }

@@ -21,6 +21,11 @@ test('расширение: весь сайт внутри, файлы не из
   }
 });
 
+test('расширение: внутри есть инструкция и лицензия', async () => {
+  assert.match(await readFile(join(dir, 'HOW TO INSTALL.txt'), 'utf8'), /chrome:\/\/extensions/);
+  await access(join(dir, 'LICENSE.txt'));
+});
+
 test('расширение: звука нет', async () => {
   await assert.rejects(access(join(dir, 'sounds')));
 });

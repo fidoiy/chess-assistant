@@ -54,3 +54,21 @@ test('синхронизация: позиция по фигурам, запис
     assert.equal(reconcile(null, pieces(c)).fen, undefined); // чей ход, неизвестно: не выдумываем
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test('новая партия: отличается от шагов по старой и от доски в лобби', async () => {
+  const dir = await build(join(await mkdtemp(join(tmpdir(), 'chess-ext-')), 'extension'));
+  try {
+    const { isNewGame } = await import(pathToFileURL(join(dir, 'recognition/state.js')));
+    const { START_FEN } = await import('../public/js/position.js');
+    const now = (path, session, total, start = START_FEN) => ({ url: `https://www.chess.com${path}`, start, session, total });
+    const old = { session: 1, total: 60 };
+    assert.equal(isNewGame(now('/game/2', 2, 0), old), true); // открылась новая партия
+    assert.equal(isNewGame(now('/game/1', 1, 0), old), true); // реванш на той же странице
+    assert.equal(isNewGame(now('/game/1', 1, 60), old), false); // шаг назад по старой
+    assert.equal(isNewGame(now('/game/7', 2, 45), old), false); // архивная партия
+    assert.equal(isNewGame(now('/play/online', 2, 0), old), false); // лобби
+    assert.equal(isNewGame(now('/play/computer', 2, 1), { session: 2, total: 0 }), true); // первый ход
+    assert.equal(isNewGame(now('/game/1', 1, 2), { session: 1, total: 1 }), false); // разбор открыли уже во время партии
+    assert.equal(isNewGame(now('/analysis', 2, 1), old), false);
+  } finally { await rm(join(dir, '..'), { recursive: true, force: true }); }
+});
