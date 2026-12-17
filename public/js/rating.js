@@ -65,6 +65,62 @@ export function isSacrifice(fen, uci) {
   });
 }
 
+/** Чего стоит лучшее взятие стороны, чей сейчас ход: своя фигура под боем вычитается. */
+function bestCapture(c) {
+  return Math.max(0, ...c.moves({ verbose: true }).filter((m) => m.captured).map((m) => {
+    c.move(m);
+    const answered = c.moves({ verbose: true }).some((x) => x.to === m.to);
+    c.undo();
+    return VALUE[m.captured] - (answered ? VALUE[m.piece] : 0);
+  }));
+}
+
+/** Сколько соперник выигрывает, взяв фигуру: минус то, что игрок тут же отыграет на этой или другой клетке. Пешки не в счёт. */
+function exposed(c, except = null) {
+  return Math.max(0, ...c.moves({ verbose: true }).filter((r) => r.captured && r.captured !== 'p' && r.to !== except).map((r) => {
+    c.move(r);
+    const back = c.moves({ verbose: true }).some((x) => x.to === r.to) ? VALUE[r.piece] : 0;
+    const lost = VALUE[r.captured] - back;
+    const net = lost < 2 ? lost : lost + back - Math.max(back, bestCapture(c));
+    c.undo();
+    return net;
+  }));
+}
+
+/** Перевес стороны color по фигурам и пешкам. */
+const balance = (c, color) => c.board().flat().reduce((sum, p) => sum + (p && p.type !== 'k' ? (p.color === color ? 1 : -1) * VALUE[p.type] : 0), 0);
+
+const left = new Map();
+/** Ход оставляет под боем другую фигуру, хотя её можно было спасти: иначе это не жертва, а потеря.
+    Вернуть лишнюю фигуру — тоже не жертва: после взятия игрок должен остаться в минусе. */
+export function leavesHanging(fen, uci) {
+  const key = `${fen}|${uci}`;
+  if (!left.has(key)) {
+    if (left.size > 2000) left.clear();
+    left.set(key, findHanging(fen, uci));
+  }
+  return left.get(key);
+}
+
+function findHanging(fen, uci) {
+  const c = new Chess(fen);
+  const m = c.move(splitUci(uci));
+  if (m.promotion) return false;
+  const price = exposed(c, m.to) - (VALUE[m.captured] || 0);
+  if (price < 2 || balance(c, m.color) - exposed(c, m.to) >= 0) return false;
+  c.undo();
+  return c.moves({ verbose: true }).some((x) => {
+    if (x.from + x.to === m.from + m.to) return false;
+    c.move(x);
+    const safer = exposed(c) - (VALUE[x.captured] || 0) <= price - 2;
+    c.undo();
+    return safer;
+  });
+}
+
+/** Блестящий ход: после него шансы игрока не ниже sure, а без него победа ещё не обеспечена — у второго варианта меньше open. */
+const BRILLIANT = { sure: 0.45, open: 0.95 };
+
 /**
  * before: { share, lines: [{ uci, share }] } — анализ до хода (share — шансы белых, 0..1);
  * after — шансы белых после хода; нужен, только если хода нет среди подсказок;
@@ -82,7 +138,7 @@ export function rateMove({ fen, uci, color, before, after, prior = null, recaptu
   const second = before.lines[1] ? chance(before.lines[1].share) : null;
 
   if ((top || loss <= 0.02) && second !== null) {
-    if (got >= 0.45 && second < 0.95 && isSacrifice(fen, uci)) return 'brilliant';
+    if (got >= BRILLIANT.sure && second < BRILLIANT.open && (isSacrifice(fen, uci) || leavesHanging(fen, uci))) return 'brilliant';
     if (top && best - second >= 0.15 && !recapture) return 'great';
   }
   if (top || loss <= 0) return 'best';

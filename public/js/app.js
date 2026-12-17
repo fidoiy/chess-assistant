@@ -1,6 +1,6 @@
 import { Board, calm, pieceName, pieceUrl, slideTime } from './board.js';
 import { readBook } from './book.js';
-import { botWish, coach, judgeDraw, LEVELS } from './bot.js';
+import { BOT_NAME, botWish, coach, judgeDraw, LEVELS } from './bot.js';
 import { Engine } from './engine.js';
 import { Game, lineToSan } from './game.js';
 import { drawMoveList, sanHtml } from './movelist.js';
@@ -286,13 +286,13 @@ function moveBot() {
       const score = best.type === 'mate' ? Math.sign(best.value) * 10_000 : best.value;
       bot.scores.push(score);
       const wish = botWish({ scores: bot.scores, level: bot.level, plies: game.moves.length });
-      if (wish === 'resign') { finish({ title: 'Bot resigned', note: side === 'w' ? 'White wins' : 'Black wins', share: side === 'w' ? 1 : 0 }, true); return; }
+      if (wish === 'resign') { finish({ title: `${BOT_NAME} resigned`, note: side === 'w' ? 'White wins' : 'Black wins', share: side === 'w' ? 1 : 0 }, true); return; }
       play(uci);
       // Предлагает ничью сам: в долгой ровной партии или при повторении, если ему не лучше.
       const claim = game.status().note && score <= 0;
       if (status().over || !(wish === 'draw' || claim) || game.cursor - bot.offered < 20) return;
       bot.offered = game.cursor;
-      bot.said = { title: 'The bot offers a draw', text: 'Accept it, or just make your move to play on.' };
+      bot.said = { title: `${BOT_NAME} offers a draw`, text: 'Accept it, or just make your move to play on.' };
       choosing = 'drawAsk';
       drawBot();
     }, Math.max(0, 500 - (performance.now() - began))), // мгновенный ответ сбивает с толку
@@ -331,7 +331,7 @@ function askDraw() {
   const began = performance.now();
   bot.asked = game.cursor;
   bot.pondering = true;
-  bot.said = { title: 'Draw offered', text: 'The bot is thinking about it…' };
+  bot.said = { title: 'Draw offered', text: `${BOT_NAME} is thinking about it…` };
   draw();
   engine.analyze({
     fen: game.start, moves: game.uciMoves, count: 1, movetime: 600, // в полную силу: решение честное на любом уровне
@@ -373,7 +373,7 @@ function drawBot() {
   if (!bot) return;
   $('botCoach').hidden = !bot.learn && !bot.said;
   $('botDraw').disabled = !canAskDraw();
-  $('botDraw').title = canAskDraw() || botTurn() || bot.pondering ? 'Offer the bot a draw' : 'You can ask again in a few moves';
+  $('botDraw').title = canAskDraw() || botTurn() || bot.pondering ? `Offer ${BOT_NAME} a draw` : 'You can ask again in a few moves';
   $('botHint').disabled = botTurn();
   $('botHint').setAttribute('aria-pressed', bot.hinted);
   drawCoach();
@@ -547,7 +547,7 @@ function drawHints() {
 
 /** Строка состояния: с ботом важно, чья очередь, а не глубина анализа. */
 function setTag(text) {
-  $('tagText').textContent = bot ? (botTurn() ? 'Bot is thinking' : 'Your move') : text;
+  $('tagText').textContent = bot ? (botTurn() ? `${BOT_NAME} is thinking` : 'Your move') : text;
 }
 
 function setTitle(text) {
@@ -724,7 +724,8 @@ $('openReview').onclick = () => {
   if (selected) { selected = null; draw(); } // выделение не должно остаться под разбором
   ++analysisEpoch; engine.cancel();
   $('eval').classList.remove('off');
-  reviewer.open(game.moves.length && (!externalPlacement || externalSession !== null) ? { start: game.start, moves: game.moves.map((m) => m.uci) } : null, side);
+  const found = gameToReview();
+  reviewer.open(found && { start: found.start, moves: found.moves }, found?.side || side);
 };
 $('playBot').onclick = () => choose('botModes');
 $('botCancel').onclick = () => choose(null);
@@ -845,6 +846,20 @@ function setExternalSide(orientation) {
   if (orientation === 'w' || orientation === 'b') side = orientation;
   for (const i of $('side').querySelectorAll('input')) i.checked = i.value === side;
 }
+/** Последняя партия со страницы целиком, { start, moves, side }: для разбора, когда сайт показывает другой ход,
+    уже готовит новую партию или ушёл на другую страницу. */
+let followed = null;
+function rememberGame(result, session) {
+  const moves = result.line || game.uciMoves;
+  if (moves.length) followed = { start: result.line ? START_FEN : game.start, moves, side, session };
+  else if (!result.start && followed?.session !== session) followed = null; // другая партия, ходы которой неизвестны
+}
+/** Что разбирать: партию со страницы, иначе партию на доске, а если она пуста — последнюю со страницы. */
+function gameToReview() {
+  const own = !following && game.moves.length;
+  if (followed && !own && (!following || !externalPlacement || externalSession === followed.session)) return followed;
+  return game.moves.length && (!externalPlacement || externalSession !== null) ? { start: game.start, moves: game.moves.map((m) => m.uci), side } : null;
+}
 function applyPosition(result, orientation, session) {
   const wasFollowing = following;
   beginFollowing();
@@ -868,6 +883,7 @@ function applyPosition(result, orientation, session) {
   }
   if (game.fen !== result.fen) { game = new Game(result.fen); advanced = false; }
   setExternalSide(orientation);
+  rememberGame(result, session);
   previous = null;
   played = advanced ? game.last : null;
   if (advanced) moveSound();
