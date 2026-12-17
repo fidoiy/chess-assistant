@@ -1,4 +1,6 @@
 import { chromium, expect, test as base } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { build } from '../tools/build-extension.mjs';
 
 const test = base.extend({
@@ -9,6 +11,9 @@ const test = base.extend({
       channel: 'chromium', colorScheme: 'light', viewport: { width: 360, height: 860 },
       args: [`--disable-extensions-except=${dir}`, `--load-extension=${dir}`],
     });
+    // Тесты не ходят в сеть: сайт отвечает, что новее нет (тесты плашки подменяют ответ сами)
+    const { version } = JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8'));
+    await context.route('https://fidoiy.github.io/chess-assistant/extension.json', (r) => r.fulfill({ json: { version }, headers: { 'access-control-allow-origin': '*' } }));
     await use(context);
     await context.close();
   },
@@ -73,6 +78,49 @@ test('отказ закрывает боковую панель, в следую
     await expect.poll(() => inPanel('riskReject')).toBe(true);
     await expect.poll(panels).toBe(0);
   }
+});
+
+/** Сайт сообщает версию: подменяем ответ, как будто вышла другая. */
+const latest = (context, version) => context.route('https://fidoiy.github.io/chess-assistant/extension.json',
+  (r) => r.fulfill({ json: { version }, headers: { 'access-control-allow-origin': '*' } }));
+
+test('вышла новая версия: сверху сказано, как обновиться; крестик откладывает до следующей', async ({ context, fresh }) => {
+  await latest(context, '99.0.0');
+  await fresh.reload();
+  await fresh.locator('#riskAccept').click();
+  const box = fresh.locator('.update');
+  await expect(box).toContainText('Version 99.0.0');
+  await expect(fresh.locator('#updateSteps')).toBeHidden();
+  await box.getByRole('button', { name: 'Update' }).click();
+  await expect(fresh.locator('#updateSteps')).toContainText('reload arrow');
+  await expect(fresh.locator('#updateZip')).toHaveAttribute('href', 'https://fidoiy.github.io/chess-assistant/chess-assistant-extension.zip');
+  const [tab] = await Promise.all([context.waitForEvent('page'), fresh.locator('#updatePage').click()]);
+  await expect.poll(() => tab.url()).toContain('chrome://extensions');
+  await tab.close();
+  await fresh.locator('.update__close').click();
+  await expect(box).toHaveCount(0);
+  await fresh.reload();
+  await expect(hints(fresh)).toHaveCount(3);
+  await fresh.waitForTimeout(500);
+  await expect(box).toHaveCount(0); // об этой версии больше не напоминаем
+  await latest(context, '99.0.1');
+  await fresh.reload();
+  await expect(box).toContainText('Version 99.0.1'); // а о следующей — снова
+});
+
+test('версия та же или сайт ответил не то: плашки нет', async ({ context, page }) => {
+  const mine = await page.evaluate(() => chrome.runtime.getManifest().version);
+  await latest(context, mine);
+  await page.reload();
+  await expect(hints(page)).toHaveCount(3);
+  await page.waitForTimeout(500);
+  await expect(page.locator('.update')).toHaveCount(0);
+  await context.unroute('https://fidoiy.github.io/chess-assistant/extension.json');
+  await context.route('https://fidoiy.github.io/**', (r) => r.fulfill({ body: '<html>', headers: { 'access-control-allow-origin': '*' } }));
+  await page.reload();
+  await expect(hints(page)).toHaveCount(3);
+  await page.waitForTimeout(500);
+  await expect(page.locator('.update')).toHaveCount(0);
 });
 
 test('значок открывает сайт в боковой панели', async ({ context, page }) => {

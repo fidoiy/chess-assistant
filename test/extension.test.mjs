@@ -49,5 +49,14 @@ test('расширение: файлы манифеста на месте, до�
   const sites = ['https://www.chess.com/*', 'https://chess.com/*', 'https://lichess.org/*'];
   assert.deepEqual(m.host_permissions, sites);
   assert.deepEqual(m.content_scripts.map((s) => s.matches), [sites]);
-  assert.match(m.content_security_policy.extension_pages, /connect-src 'self' https:\/\/lichess\.org;/); // партии по ссылке
+  assert.match(m.content_security_policy.extension_pages, /connect-src 'self' https:\/\/lichess\.org https:\/\/fidoiy\.github\.io;/); // партии по ссылке и номер новой версии
+});
+
+test('новая версия: номера сравниваются числами', async () => {
+  const { newer } = await import('../extension/update.js');
+  assert.equal(newer('1.7.10', '1.7.9'), true);
+  assert.equal(newer('1.8', '1.7.9'), true);
+  assert.equal(newer('1.7.4', '1.7.4'), false);
+  assert.equal(newer('1.7.3', '1.7.4'), false);
+  assert.equal(newer('2.0.0', '10.0.0'), false);
 });
