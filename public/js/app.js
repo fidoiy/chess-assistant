@@ -3,6 +3,7 @@ import { readBook } from './book.js';
 import { botWish, coach, judgeDraw, LEVELS } from './bot.js';
 import { Engine, EnginePool } from './engine.js';
 import { Game, lineToSan } from './game.js';
+import { trimIcons } from './icons.js';
 import { drawMoveList, sanHtml } from './movelist.js';
 import { quickRating, ratingIcon, RATINGS, rateMove } from './rating.js';
 import { LIMIT, Reviewer } from './reviewer.js';
@@ -939,6 +940,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape' && selected) { selected = null; draw(); }
 });
 
+trimIcons();
 think();
 draw();
 setTimeout(readBook, 500);

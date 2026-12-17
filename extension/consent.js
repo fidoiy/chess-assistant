@@ -3,6 +3,7 @@
 const start = () => {
   document.documentElement.dataset.accepted = '';
   import('./js/app.js');
+  import('./update.js'); // вышла ли новая версия
 };
 
 const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -30,6 +31,7 @@ else {
       <button class="pill" id="riskReject">${icon('M7 7l10 10M17 7 7 17')}<span>Reject</span></button>
     </footer>`;
   document.body.prepend(risk);
+  import('./js/icons.js').then(({ trimIcons }) => trimIcons(risk));
   document.getElementById('riskReject').onclick = () => window.close();
   document.getElementById('riskAccept').onclick = () => {
     try { localStorage.riskAccepted = '1'; } catch { /* см. выше */ }

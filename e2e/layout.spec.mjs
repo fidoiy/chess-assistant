@@ -71,6 +71,19 @@ test('на компьютере пустое место подписано, с �
   expect(await hint()).toBe('none');
 });
 
+test('значок с подписью стоит по середине кнопки: пустые поля рисунка срезаны', async ({ page }) => {
+  await open(page);
+  await settled(page);
+  // У стрелки «‹» нарисована только середина квадрата 24×24: поле слева срезано
+  expect(Number((await page.locator('#undo svg').getAttribute('viewBox')).split(' ')[0])).toBeGreaterThan(4);
+  const off = await page.evaluate(() => [...document.querySelectorAll('.bar button, .pill')].filter((b) => b.checkVisibility() && b.querySelector(':scope > svg') && b.querySelector(':scope > span')).map((b) => {
+    const r = b.getBoundingClientRect();
+    const [first, last] = [b.firstElementChild.getBoundingClientRect(), b.lastElementChild.getBoundingClientRect()];
+    return [b.textContent.trim(), Math.round(((first.left + last.right) / 2 - (r.left + r.right) / 2) * 10) / 10];
+  }).filter(([, d]) => Math.abs(d) > 1));
+  expect(off).toEqual([]);
+});
+
 test('значок и подпись кнопки в одну строку на любой ширине', async ({ page, isMobile }) => {
   test.skip(isMobile, 'ширину меняем на компьютере');
   await open(page, { moves: GAME });

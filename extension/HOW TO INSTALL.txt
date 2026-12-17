@@ -27,6 +27,8 @@ address bar and pin Chess Assistant.
 
 UPDATE
 
+When a new version is out, the panel says so at the top.
+
 1. Download the new ZIP and replace the files in your folder.
 2. Open chrome://extensions and click the reload arrow
    on the Chess Assistant card.
