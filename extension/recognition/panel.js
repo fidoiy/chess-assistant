@@ -4,6 +4,9 @@ import { isNewGame, reconcile } from './state.js';
 // When a game ends, the site may change the address and rebuild its board: the game stays in the panel for this long.
 const GRACE = 8000;
 
+/** Страница партии (с человеком или с компьютером сайта), а не анализ: разбор — только когда партия кончилась. */
+const isGamePage = (url) => globalThis.ChessRecognitionMode(url) === 'live' || /^\/(?:play|game)\/computer(?:\/|$)/.test(new URL(url).pathname);
+
 // Automatic connection to the active tab, without adding any panel controls.
 export function connectRecognition(onPosition, onUnavailable) {
   let tabId = null, url = '', generation = 0, session = 0, previous = null, lastKey = '', seen = null;
@@ -29,7 +32,7 @@ export function connectRecognition(onPosition, onUnavailable) {
         const same = result.line ? line.length > 0 && line.every((m, i) => m === result.line[i]) : result.fen === previous && !result.moves;
         if (!same) { previous = null; line = []; session++; result = reconcile(null, data.pieces, data.history, data.fen, data.ply); }
       }
-      const key = JSON.stringify([result.fen || result.field, data.orientation, result.moves, result.line]);
+      const key = JSON.stringify([result.fen || result.field, data.orientation, result.moves, result.line, data.ended]);
       if (key === lastKey) return;
       lastKey = key;
       if (!result.fen) { onUnavailable(data); return; }
@@ -38,7 +41,7 @@ export function connectRecognition(onPosition, onUnavailable) {
       const now = { session, total: Math.max(data.history?.length || 0, result.moves?.length || 0) };
       const fresh = isNewGame({ url, start: result.start, ...now }, seen);
       seen = now;
-      onPosition(result, data.orientation, session, fresh);
+      onPosition(result, data.orientation, session, fresh, { game: isGamePage(url), ended: data.ended || null });
     } catch (error) { console.debug('[Chess recognition]', error); lastKey = ''; onUnavailable(data); }
   }
   async function refresh() {

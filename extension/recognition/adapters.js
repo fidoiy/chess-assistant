@@ -68,5 +68,20 @@
   }
   return {moves:[],ply:0,count};
  }
- globalThis.ChessRecognition={mode,allowed:()=>!!mode(),read,site:board=>board.matches('cg-board')?'lichess':'chesscom',find:()=>[...document.querySelectorAll('cg-board,wc-chess-board,chess-board')].find(b=>b.getBoundingClientRect().width>=80&&b.getBoundingClientRect().height>=80)||null};
+ // The end of a game as the site writes it: a result in the move list, a line in the game-over window.
+ const ENDS={chesscom:['[class*="game-over"]','.game-result','wc-simple-move-list .result,vertical-move-list .result'],lichess:['.result-wrap']};
+ const shown=el=>el.getClientRects().length>0;
+ function readEnd(site){
+  const text=ENDS[site].flatMap(s=>[...document.querySelectorAll(s)]).filter(shown).map(el=>el.textContent).join(' ').replace(/\s+/g,' ');
+  if(!text.trim())return null;
+  const result=/\b1-0\b|white (?:won|wins|is victorious)/i.test(text)?'1-0':/\b0-1\b|black (?:won|wins|is victorious)/i.test(text)?'0-1':/½-½|1\/2-1\/2|draw|stalemate/i.test(text)?'1/2-1/2':null;
+  const reason=/checkmate/i.test(text)?'checkmate':/resign/i.test(text)?'resign':/time ?out|on time|timeout|flag/i.test(text)?'timeout'
+   :/abandon|left the game/i.test(text)?'abandon':/abort/i.test(text)?'abort':/stalemate/i.test(text)?'stalemate':/repetition/i.test(text)?'repetition'
+   :/insufficient/i.test(text)?'material':/agree/i.test(text)?'agreement':/fifty|50[- ]move/i.test(text)?'fifty':null;
+  if(!result&&reason!=='abort')return null;
+  // Lichess names who resigned or left; chess.com names who won.
+  const loser=(text.match(/\b(white|black) (?:resigned|left the game|ran out of time|abandoned)/i)?.[1]||'')[0]?.toLowerCase()||null;
+  return {result,reason,loser};
+ }
+ globalThis.ChessRecognition={mode,readEnd,allowed:()=>!!mode(),read,site:board=>board.matches('cg-board')?'lichess':'chesscom',find:()=>[...document.querySelectorAll('cg-board,wc-chess-board,chess-board')].find(b=>b.getBoundingClientRect().width>=80&&b.getBoundingClientRect().height>=80)||null};
 })();

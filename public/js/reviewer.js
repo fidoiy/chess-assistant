@@ -1,6 +1,7 @@
 // Экран разбора партии: загрузка, анализ, отчёт и просмотр по ходам.
 import { EnginePool } from './engine.js';
 import { calm, slideTime } from './board.js';
+import { trimIcons } from './icons.js';
 import { loadGame, readInput } from './import.js';
 import { drawMoveList, sanHtml } from './movelist.js';
 import { parseBoard } from './position.js';
@@ -16,6 +17,8 @@ export const LIMIT = { nodes: 100_000, movetime: 5000 }; // по узлам, а 
 const TICKING = { every: 140, volume: 0.45 }; // звуки во время анализа: не чаще, мс, и тише обычных ходов
 const DOTS = ['brilliant', 'great', 'mistake', 'miss', 'missedWin', 'blunder'];
 const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.5l3.7 3.7 7.3-8"/></svg>';
+const BACK = 'M14.5 6l-6 6 6 6';
+const CLEAR = 'M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17ZM9 9l6 6M15 9l-6 6'; // крестик в круге: очистить поле
 const CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5v6.5M12 17v.1"/></svg>';
 const badge = (rating) => `<em style="background:${RATINGS[rating].color}">${ratingIcon(RATINGS[rating])}</em>`;
 
@@ -27,7 +30,14 @@ export class Reviewer {
     this.finished = new Map(); // уже открытые партии: второй раз ждать анализа не нужно
 
     $('review-load').onsubmit = (e) => { e.preventDefault(); this.load(); };
-    $('reviewCancel').onclick = () => (this.review ? this.resume() : this.close());
+    // Поле пустое — Back: назад к разбору или к игре. Что-то вставлено — Clear: очистить и вставить другое.
+    $('reviewCancel').onclick = () => {
+      if (!$('source').value) { if (this.review) this.resume(); else this.close(); return; }
+      $('source').value = '';
+      this.link = null;
+      this.recognize();
+      $('source').focus({ preventScroll: true });
+    };
     for (const b of document.querySelectorAll('[data-review-close]')) b.onclick = () => this.close();
     $('reviewOther').onclick = () => this.ask();
     $('reviewStart').onclick = () => { this.at = 0; this.show('steps'); this.go(1); };
@@ -126,6 +136,17 @@ export class Reviewer {
     else if (error) this.say('bad', 'This can’t be opened', error);
     else this.say('', '', 'On Chess.com: open the finished game, Share, PGN, copy the text.');
     if (!found?.fen) $('reviewGoText').textContent = 'Review game';
+    this.cancelAs(text ? 'clear' : 'back');
+  }
+
+  /** Вторая кнопка формы: Back или Clear, со своим значком. */
+  cancelAs(mode) {
+    const b = $('reviewCancel');
+    if (b.dataset.mode === mode) return;
+    b.dataset.mode = mode;
+    const [path, label] = mode === 'clear' ? [CLEAR, 'Clear'] : [BACK, 'Back'];
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><span>${label}</span>`;
+    trimIcons(b);
   }
 
   /** Партия по ссылке: скачивается один раз, кнопка «Review game» берёт уже готовую. */

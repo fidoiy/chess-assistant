@@ -257,3 +257,27 @@ test('вставка: мимо поля, ссылка внутри сообще�
   await page.locator('#source').press('Enter');
   await expect(page.locator('#review-report')).toBeVisible({ timeout: 40_000 });
 });
+
+test('кнопка рядом с полем: Back, а когда что-то вставлено — Clear', async ({ page }) => {
+  await open(page, { moves: GAME });
+  await settled(page);
+  await page.locator('#openReview').click();
+  await expect(page.locator('#review-report')).toBeVisible({ timeout: 40_000 });
+  await page.locator('#reviewOther').click();
+  const second = page.locator('#reviewCancel');
+  await expect(second).toHaveText('Back');
+  await page.locator('#source').fill(PGN);
+  await expect(page.locator('#found')).toHaveClass('found ok');
+  await expect(second).toHaveText('Clear');
+  await second.click();
+  await expect(page.locator('#source')).toHaveValue('');
+  await expect(page.locator('#reviewGo')).toBeDisabled();
+  await expect(second).toHaveText('Back');
+  await second.click(); // назад к открытому разбору
+  await expect(page.locator('#review-report')).toBeVisible();
+  await page.locator('#reviewOther').click();
+  await page.locator('#source').fill('e4');
+  await expect(second).toHaveText('Clear');
+  await page.locator('#source').fill(''); // стёрли сами — снова Back
+  await expect(second).toHaveText('Back');
+});

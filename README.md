@@ -21,8 +21,6 @@
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and choose that folder.
 
-Open a board on Lichess or Chess.com and press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd>. Needs Chrome 116 or newer.
-
 ## Review a game
 
 Paste a Lichess link, PGN, FEN or a list of moves. From Chess.com, paste the PGN.
