@@ -47,7 +47,9 @@ for (const [c, t] of themes) {
     const eye = p === 'N' ? `<circle cx="16.800" cy="14.200" r="1.500" fill="${t.eye}"/>` : '';
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 45 45" stroke-linecap="round" stroke-linejoin="round">'
       + `<clipPath id="b">${body}</clipPath><g fill="${t.shade}" stroke="${t.line}" stroke-width="1.7">${body}</g>`
-      + `<g clip-path="url(#b)"><rect width="45" height="45" fill="${t.shade}"/><g fill="${t.light}" transform="translate(-2 -.9)">${body}</g>`
+      // Заливка — по форме фигуры, а не квадратом на всю клетку под обрезкой: на скриншоте iPhone обрезка
+      // иногда теряется, и квадрат заливал клетку целиком.
+      + `<g fill="${t.shade}">${body}</g><g clip-path="url(#b)"><g fill="${t.light}" transform="translate(-2 -.9)">${body}</g>`
       + `<g fill="none" stroke="${t.mark}" stroke-width="1.1">${marks}</g></g>${eye}</svg>\n`;
     writeFileSync(`${out}/${c}${p}.svg`, svg.replace(/(\d\.\d*?)0+(?=[^\d.])/g, '$1'));
   }
