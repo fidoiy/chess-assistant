@@ -70,7 +70,8 @@
  }
  // The end of a game as the site writes it: a result in the move list, a line in the game-over window.
  const ENDS={chesscom:['[class*="game-over"]','.game-result','wc-simple-move-list .result,vertical-move-list .result'],lichess:['.result-wrap']};
- const shown=el=>el.getClientRects().length>0;
+ // The Chat tab keeps the results of earlier games: they say nothing about the game on the board.
+ const shown=el=>el.getClientRects().length>0&&!el.closest('[class*="chat" i]');
  function readEnd(site){
   const text=ENDS[site].flatMap(s=>[...document.querySelectorAll(s)]).filter(shown).map(el=>el.textContent).join(' ').replace(/\s+/g,' ');
   if(!text.trim())return null;
