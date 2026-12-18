@@ -352,7 +352,7 @@ export class Reviewer {
     // Строки, где у обеих сторон ноль, только занимали бы место.
     const rows = REPORT.filter((r) => counts[r].w || counts[r].b);
     // Все названия шириной с самое длинное: столбец стоит ровно под словом Accuracy.
-    const widest = rows.map((r) => RATINGS[r].label).reduce((a, b) => (b.length > a.length ? b : a), '');
+    const widest = rows.map((r) => RATINGS[r].label).join('\n'); // все подписи: столбец шириной с самую широкую из них, а не с самую длинную по буквам
     $('counts').innerHTML = rows.map((r) => {
       const cell = (v) => `<td${v ? '' : ' class="none"'}>${v}</td>`;
       return `<tr>${cell(counts[r].w)}<th scope="row" colspan="2"><span>${badge(r)}<b data-widest="${widest}">${RATINGS[r].label}</b></span></th>${cell(counts[r].b)}</tr>`;
