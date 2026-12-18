@@ -61,10 +61,13 @@ html:not([data-accepted]) body > :not(.risk) { display: none !important; }
 #setup #openReview:active { background: color-mix(in srgb, var(--go), var(--on-go) 16%); }
 @keyframes review-in { from { opacity: 0; transform: translateY(6px); } }
 
+/* Номер и ход стоят вместе посередине своей ячейки, как подписи кнопок */
+.hint { grid-template-columns: 18px minmax(0, max-content); justify-content: center; }
+
 /* Подсказки и запись партии мельче: главное в узкой панели — доска */
 @media (max-width: 919px) {
   .hints, .hints.top { min-height: 36px; border-radius: 10px; }
-  .hint { grid-template-columns: 14px minmax(0, 1fr); column-gap: 6px; height: auto; min-height: 36px; }
+  .hint { grid-template-columns: 14px minmax(0, max-content); column-gap: 6px; height: auto; min-height: 36px; }
   .hint__n { --d: 14px; width: 14px; height: 14px; font-size: 9px; }
   .hint__san { font-size: 13px; line-height: 16px; }
   .sq span { font-size: clamp(7.5px, var(--size) * .023, 12px); } /* подписи доски в узкой панели: около 1/5 клетки */
