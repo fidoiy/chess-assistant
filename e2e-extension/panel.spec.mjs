@@ -335,6 +335,19 @@ for (const [head, how, title, note] of ENDS) {
   });
 }
 
+test('вкладка Chat на chess.com: итог прошлой партии в чате не заканчивает текущую', async ({ context, page }) => {
+  await context.route('https://www.chess.com/**', (r) => r.fulfill({ contentType: 'text/html', body: liveBoard(MATE.slice(0, 3)) }));
+  const tab = await context.newPage();
+  await tab.goto('https://www.chess.com/game/live/1');
+  await tab.bringToFront();
+  await expect(page.locator('#title')).toHaveText('Black moves');
+  await tab.evaluate(() => document.body.insertAdjacentHTML('beforeend',
+    '<div class="chat-room-chat"><div class="game-over-message-component">Game drawn by stalemate</div></div>'));
+  await page.waitForTimeout(1500);
+  await expect(page.locator('#title')).toHaveText('Black moves');
+  await expect(page.locator('#openReview')).toBeHidden();
+});
+
 test('открыли уже законченную партию: итог и разбор сразу', async ({ context, page }) => {
   await context.route('https://www.chess.com/**', (r) => r.fulfill({ contentType: 'text/html',
     body: liveBoard(MATE.slice(0, 3)).replace('</wc-simple-move-list>', '<div class="game-result">0-1</div></wc-simple-move-list>') }));

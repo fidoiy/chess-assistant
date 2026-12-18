@@ -55,6 +55,11 @@ html:not([data-accepted]) body > :not(.risk) { display: none !important; }
 /* Бот, расстановка позиции и ссылка на расширение нужны только на сайте */
 #edit, #playBot, .get { display: none !important; }
 #setup #openReview { grid-column: 1 / -1; } /* без бота это единственная кнопка */
+/* Разбор появляется после партии: цвет как у Practice на сайте и мягкое появление, чтобы его заметили */
+#setup #openReview { background: var(--go); color: var(--on-go); font-weight: 600; animation: review-in .28s var(--ease); }
+@media (hover: hover) { #setup #openReview:hover { background: color-mix(in srgb, var(--go), var(--on-go) 8%); } }
+#setup #openReview:active { background: color-mix(in srgb, var(--go), var(--on-go) 16%); }
+@keyframes review-in { from { opacity: 0; transform: translateY(6px); } }
 
 /* Подсказки и запись партии мельче: главное в узкой панели — доска */
 @media (max-width: 919px) {
