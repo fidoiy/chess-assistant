@@ -2,11 +2,25 @@
 (() => {
  const files='abcdefgh';
  const mode=(url=location.href)=>globalThis.ChessRecognitionMode(url);
+ let drawn=null; // the last reading of a board drawn on a canvas
  function read(board, site) {
   const pieces={};
   const black=site==='lichess' ? !!board.closest('.orientation-black') : board.dataset.orientation==='black'||board.dataset.orientation==='b'||board.classList.contains('flipped') || !!board.closest('.flipped,.orientation-black');
   const rect=board.getBoundingClientRect();
   if(rect.width<80 || rect.height<80) return null;
+  // With piece animation on, chess.com may draw the pieces on a canvas: then only the move list tells the position.
+  if(site==='chesscom' && !board.querySelector('.piece') && board.querySelector('canvas')) {
+   // The Chat and Info tabs take the move list off the page: until it is back, the last position read stands.
+   if(!document.querySelector('wc-simple-move-list,vertical-move-list')) return drawn?.board===board&&drawn.url===location.href?drawn.data:null;
+   const {moves,ply,count}=readMoves(site);
+   if(count&&!moves.length) return null; // the list is there but cannot be read: do not guess the starting position
+   // A drawn board may carry no flipped mark: then the clock under the board says whose side is at the bottom.
+   const under=document.querySelector('.board-layout-bottom .clock-component, .clock-bottom');
+   const bottomBlack=black||!!under?.matches('.clock-black')||!!under?.querySelector('.clock-black');
+   const data={pieces:null,orientation:bottomBlack?'b':'w',history:moves,ply,fen:null};
+   drawn={board,url:location.href,data};
+   return data;
+  }
   for(const el of board.querySelectorAll(site==='lichess'?'piece':'.piece')) {
    if(el.matches('.ghost,.dragging,.anim,.fading') || el.closest('.promotion-choice')) return null;
    const cls=[...el.classList]; let code,sq;
@@ -34,20 +48,25 @@
   const fen=board.getAttribute('data-fen');
   return {pieces,orientation:black?'b':'w',history,fen:fen||null};
  }
- function readHistory(site){
+ function readHistory(site){return readMoves(site).moves;}
+ /** moves — the move list; ply — how many of them the board shows (the selected move); count — nodes found at all. */
+ function readMoves(site){
+  let count=0;
   const selectors=site==='chesscom'?['wc-simple-move-list .node.main-line-ply','wc-simple-move-list .node','vertical-move-list .node.main-line-ply','vertical-move-list .node']:['.analyse__moves move','dv2x aux8','app z7yx','l4x kwdb','.round__app .moves move'];
   for(const selector of selectors){
    const nodes=[...document.querySelectorAll(selector)].filter(n=>!n.closest('interrupt,lines,line,inline')); if(!nodes.length||nodes.length>1200)continue;
-   const moves=nodes.map(n=>{
+   count=Math.max(count,nodes.length);
+   const read=nodes.map(n=>{
     const raw=n.getAttribute('data-san')||n.querySelector('san,.node-highlight-content')?.textContent||n.textContent||'';
     const figurine=n.querySelector('[data-figurine]')?.getAttribute('data-figurine');
     let san=raw.trim().replace(/\s*½\?\s*$/,'').replace(/^[0-9]+\.(?:\.\.)?\s*/,'').replace(/[!?]+$/,'').replace(/[♔♚]/g,'K').replace(/[♕♛]/g,'Q').replace(/[♖♜]/g,'R').replace(/[♗♝]/g,'B').replace(/[♘♞]/g,'N');
     if(figurine&&/^[KQRBN]$/i.test(figurine)&&!/^[KQRBN]/.test(san))san=figurine.toUpperCase()+san;
-    return san;
-   }).filter(m=>!/^(?:…|\.\.\.|\*|1-0|0-1|½-½|1\/2-1\/2)?$/.test(m)); // placeholders and the final result are not moves
-   if(moves.length&&moves.every(m=>/^(?:[KQRBN]?[a-h1-8]{0,2}x?[a-h][1-8](?:=?[QRBN])?|[O0]-[O0](?:-[O0])?)[+#]?$/.test(m)))return moves;
+    return {san,on:n.matches('.selected')||!!n.querySelector('.selected')};
+   }).filter(m=>!/^(?:…|\.\.\.|\*|1-0|0-1|½-½|1\/2-1\/2)?$/.test(m.san)); // placeholders and the final result are not moves
+   const moves=read.map(m=>m.san), on=read.findIndex(m=>m.on);
+   if(moves.length&&moves.every(m=>/^(?:[KQRBN]?[a-h1-8]{0,2}x?[a-h][1-8](?:=?[QRBN])?|[O0]-[O0](?:-[O0])?)[+#]?$/.test(m)))return {moves,ply:on<0?moves.length:on+1,count};
   }
-  return [];
+  return {moves:[],ply:0,count};
  }
  globalThis.ChessRecognition={mode,allowed:()=>!!mode(),read,site:board=>board.matches('cg-board')?'lichess':'chesscom',find:()=>[...document.querySelectorAll('cg-board,wc-chess-board,chess-board')].find(b=>b.getBoundingClientRect().width>=80&&b.getBoundingClientRect().height>=80)||null};
 })();

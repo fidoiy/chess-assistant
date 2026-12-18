@@ -188,7 +188,6 @@ function positionChanged(motion) {
 }
 
 /* ---------- Анализ: ровно три лучших хода ---------- */
-const FIRST_LOOK = 1000; // через сколько показать первые ходы, если думать дольше
 function think() {
   const epoch = ++analysisEpoch;
   lines = null;
@@ -225,22 +224,7 @@ function think() {
     score: whiteScore(i, turn),
     san: lineToSan(fen, i.pv),
   }));
-  // Первые ходы видны через секунду, дальше движок считает глубже и уточняет их на глазах.
-  let found = null;
-  let drawn = 0;
-  const refine = () => {
-    if (!current() || !found) return;
-    drawn = performance.now();
-    if ($('hints').matches(':has(button:hover, button:focus-visible)')) return; // под рукой ходы не меняем
-    const next = toLines(found);
-    // Близкие по силе ходы то и дело меняются местами: пока считаем, порядок прежний, верный встанет в конце.
-    const kept = lines?.map((l) => next.find((n) => n.uci === l.uci));
-    lines = kept?.length === next.length && kept.every(Boolean) ? kept : next;
-    remember(pos, found, turn);
-    drawHints(true);
-    setTag(`Depth ${lines[0].depth}…`);
-  };
-  if (time > FIRST_LOOK) setTimeout(refine, FIRST_LOOK);
+  // Ходы показываем один раз, когда движок досчитал: при 3 и 5 с они не появляются раньше и не меняются на глазах.
   $('play').classList.add('busy');
   setTag('Analyzing');
   engine.analyze({
@@ -248,21 +232,17 @@ function think() {
     moves: game.uciMoves,
     count: Math.min(HINTS, game.legalCount),
     movetime: time,
-    onProgress: (depth, raw) => {
-      if (!current()) return;
-      found = raw;
-      if (drawn && performance.now() - drawn > 700) refine(); // не чаще, чтобы ходы не мелькали
-      setTag(`Depth ${depth}…`);
+    onProgress: (depth) => {
+      if (current()) setTag(`Depth ${depth}…`);
     },
     onDone: (raw) => {
       if (!current() || !raw.length) return;
-      found = null; // раннего показа больше не нужно
       lines = toLines(raw);
       if (cache.size > 300) cache.delete(cache.keys().next().value);
       cache.set(key, lines);
       remember(pos, raw, turn);
       $('play').className = 'panel';
-      drawHints(drawn > 0);
+      drawHints();
       rateMoves();
       if (botTurn()) moveBot();
     },

@@ -1,6 +1,16 @@
 import { Chess } from '../js/chess.js';
 import { boardField, START_FEN, checkFen } from '../js/position.js';
-export function reconcile(previous,pieces,history=[],explicitFen=null){
+export function reconcile(previous,pieces,history=[],explicitFen=null,ply=history?.length){
+ // The board is a picture without pieces in the page (chess.com with piece animation): the move list is all there is.
+ if(!pieces){
+  if(!Array.isArray(history)||history.length>1200)return {};
+  try{const chess=new Chess(),line=[];
+   for(const san of history){const m=chess.move(san);line.push(m.from+m.to+(m.promotion||''));}
+   const shown=Math.max(0,Math.min(line.length,Number.isInteger(ply)?ply:line.length)),at=new Chess();
+   for(const san of history.slice(0,shown))at.move(san);
+   return {fen:at.fen(),start:START_FEN,moves:line.slice(0,shown),line};
+  }catch{return {};}
+ }
  const field=boardField(pieces);
  // A validated move list gives the exact position, even when joining midway.
  // line is the whole recorded game, even when the page shows an earlier position.

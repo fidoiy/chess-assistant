@@ -62,6 +62,7 @@ html:not([data-accepted]) body > :not(.risk) { display: none !important; }
   .hint { grid-template-columns: 14px minmax(0, 1fr); column-gap: 6px; height: auto; min-height: 36px; }
   .hint__n { --d: 14px; width: 14px; height: 14px; font-size: 9px; }
   .hint__san { font-size: 13px; line-height: 16px; }
+  .sq span { font-size: clamp(7.5px, var(--size) * .023, 12px); } /* подписи доски в узкой панели: около 1/5 клетки */
   .hint__san.long { font-size: 12px; }
   .moves .man { width: 18px; height: 18px; border-radius: 4px; }
   .hint__score { font-size: 11px; line-height: 16px; }

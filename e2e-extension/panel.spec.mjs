@@ -297,6 +297,52 @@ test('мат на странице партии: значок и конфетт�
   await expect.poll(() => page.evaluate(() => window.effects)).toEqual(['salute salute--lost']);
 });
 
+// С анимацией фигур chess.com рисует доску на canvas: фигур в разметке нет, позиция — только по записи ходов.
+const canvasBoard = (sans, selected = sans.length - 1) => '<wc-chess-board class="board board-webgl-2d" style="display:block;width:400px;height:400px"><canvas width="400" height="400"></canvas></wc-chess-board>'
+  + `<wc-simple-move-list>${sans.map((san, i) => `<div class="node${i === selected ? ' selected' : ''}">${san}</div>`).join('')}</wc-simple-move-list>`;
+
+test('chess.com с анимацией фигур: доска на canvas, позиция по записи ходов', async ({ context, page }) => {
+  await context.route('https://www.chess.com/**', (r) => r.fulfill({ contentType: 'text/html', body: canvasBoard(['e4']) }));
+  const tab = await context.newPage();
+  await tab.goto('https://www.chess.com/play/online');
+  await tab.bringToFront();
+  await expect(page.locator('#title')).toHaveText('Black moves');
+  await expect(page.locator('#moves button')).toHaveCount(1);
+  const list = (html) => tab.evaluate((h) => { document.querySelector('wc-simple-move-list').outerHTML = new DOMParser().parseFromString(h, 'text/html').querySelector('wc-simple-move-list').outerHTML; }, html);
+  await list(canvasBoard(['e4', 'e5', 'Nf3']));
+  await expect(page.locator('#title')).toHaveText('Black moves');
+  await expect(page.locator('#moves button')).toHaveCount(3);
+  // Шаг назад по записи: меняется только выделенный ход.
+  await tab.evaluate(() => { const n = document.querySelectorAll('wc-simple-move-list .node'); n[2].classList.remove('selected'); n[1].classList.add('selected'); });
+  await expect(page.locator('#title')).toHaveText('White moves');
+});
+
+test('chess.com с анимацией фигур: вкладки Chat и Info не сбрасывают позицию', async ({ context, page }) => {
+  await context.route('https://www.chess.com/**', (r) => r.fulfill({ contentType: 'text/html', body: canvasBoard(['e4', 'e5', 'Nf3']) }));
+  const tab = await context.newPage();
+  await tab.goto('https://www.chess.com/play/online');
+  await tab.bringToFront();
+  await expect(page.locator('#moves button')).toHaveCount(3);
+  await tab.evaluate(() => document.querySelector('wc-simple-move-list').remove()); // открыли вкладку Chat
+  await page.waitForTimeout(1500);
+  await expect(page.locator('#moves button')).toHaveCount(3);
+  await expect(page.locator('#title')).toHaveText('Black moves');
+  await tab.evaluate((html) => document.body.insertAdjacentHTML('beforeend', html), // вернулись на Moves, за это время сыграли ход
+    canvasBoard(['e4', 'e5', 'Nf3', 'Nc6']).replace(/^.*<\/wc-chess-board>/, ''));
+  await expect(page.locator('#moves button')).toHaveCount(4);
+  await expect(page.locator('#title')).toHaveText('White moves');
+});
+
+test('chess.com с анимацией фигур: игра чёрными видна по часам под доской', async ({ context, page }) => {
+  const clocks = '<div class="board-layout-top"><div class="clock-component clock-white clock-top"></div></div><div class="board-layout-bottom"><div class="clock-component clock-black clock-bottom"></div></div>';
+  await context.route('https://www.chess.com/**', (r) => r.fulfill({ contentType: 'text/html', body: canvasBoard(['e4']) + clocks }));
+  const tab = await context.newPage();
+  await tab.goto('https://www.chess.com/play/online');
+  await tab.bringToFront();
+  await expect(page.locator('#moves button')).toHaveCount(1);
+  await expect(page.locator('#side input[value="b"]')).toBeChecked();
+});
+
 // Конец партии: сайт меняет адрес, доску и список ходов, а разбор всё равно открывает всю партию.
 const reviewed = async (page) => {
   await page.evaluate(() => document.getElementById('openReview').click());

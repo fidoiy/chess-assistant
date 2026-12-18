@@ -52,6 +52,16 @@ test('синхронизация: позиция по фигурам, запис
     const c = new Chess();
     c.move('e4');
     assert.equal(reconcile(null, pieces(c)).fen, undefined); // чей ход, неизвестно: не выдумываем
+    // Доска на canvas (chess.com с анимацией фигур): позиция только по записи, с учётом выбранного хода.
+    const game = new Chess();
+    for (const san of ['e4', 'e5', 'Nf3']) game.move(san);
+    const drawn = reconcile(null, null, ['e4', 'e5', 'Nf3']);
+    assert.equal(drawn.fen, game.fen());
+    assert.deepEqual(drawn.line, ['e2e4', 'e7e5', 'g1f3']);
+    const back = reconcile(null, null, ['e4', 'e5', 'Nf3'], null, 1);
+    assert.deepEqual([back.fen, back.moves], [c.fen(), ['e2e4']]);
+    assert.equal(reconcile(null, null, []).fen, new Chess().fen());
+    assert.equal(reconcile(null, null, ['e4', 'Ke7??x']).fen, undefined);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 

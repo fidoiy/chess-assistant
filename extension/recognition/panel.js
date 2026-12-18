@@ -22,12 +22,12 @@ export function connectRecognition(onPosition, onUnavailable) {
     if (!data) { lose(); return; }
     if (data.pending) { if (leaving) return; if (lastKey !== 'pending') { lastKey = 'pending'; onUnavailable(data); } return; }
     try {
-      let result = reconcile(previous, data.pieces, data.history, data.fen);
+      let result = reconcile(previous, data.pieces, data.history, data.fen, data.ply);
       if (leaving) {
         stay();
         // The same game under another address goes on; any other board is a new connection.
         const same = result.line ? line.length > 0 && line.every((m, i) => m === result.line[i]) : result.fen === previous && !result.moves;
-        if (!same) { previous = null; line = []; session++; result = reconcile(null, data.pieces, data.history, data.fen); }
+        if (!same) { previous = null; line = []; session++; result = reconcile(null, data.pieces, data.history, data.fen, data.ply); }
       }
       const key = JSON.stringify([result.fen || result.field, data.orientation, result.moves, result.line]);
       if (key === lastKey) return;
