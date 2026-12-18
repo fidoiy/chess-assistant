@@ -27,6 +27,9 @@ let manualState = null;
 let analysisEpoch = 0;
 const canAnalyze = () => !externalPlacement && !reviewer.on && !edit;
 const inExtension = !!globalThis.chrome?.runtime?.id;
+/** Партия со страницы целиком, { start, moves, side, session }: для разбора, когда сайт показывает другой ход
+    или адрес сменился, а доска ещё не появилась. Вышли из партии — забыта. */
+let followed = null;
 // В расширении ходы подсказываем только своей стороне; оценка позиции остаётся всегда.
 const canHint = () => canAnalyze() && (bot ? bot.hinted && !botTurn() : !inExtension || game.turn === side);
 let deferredSync = null;
@@ -406,7 +409,8 @@ function drawBot() {
   $('botHint').hidden = !bot?.learn || over;
   for (const id of ['botDraw', 'botResign']) $(id).hidden = !bot || over;
   $('botNew').hidden = !bot || !over;
-  $('openReview').hidden = (!!bot && !over) || (following && pagePlaying); // разбор — после партии
+  // Разбор — после партии; в расширении — только когда есть ходы
+  $('openReview').hidden = (!!bot && !over) || (following && pagePlaying) || (inExtension && !gameToReview());
   for (const id of ['playBot', 'edit']) $(id).hidden = !!bot;
   $('eval').classList.toggle('off', practice());
   if (!bot) return;
@@ -553,6 +557,7 @@ function draw(motion = {}) {
     }
     $('eval').classList.toggle('flip', side === 'b');
     $('eval').title = 'Waiting for verified position'; $('eval').setAttribute('aria-label', 'Waiting for verified position');
+    drawBot(); // кнопки под доской тоже знают, что позиция ещё не проверена (разбора нет)
     return;
   }
   if (edit) { drawEditor(); return; }
@@ -981,13 +986,10 @@ function setExternalSide(orientation) {
   if (orientation === 'w' || orientation === 'b') side = orientation;
   showSide();
 }
-/** Последняя партия со страницы целиком, { start, moves, side }: для разбора, когда сайт показывает другой ход,
-    уже готовит новую партию или ушёл на другую страницу. */
-let followed = null;
 function rememberGame(result, session) {
   const moves = result.line || game.uciMoves;
   if (moves.length) followed = { start: result.line ? START_FEN : game.start, moves, side, session };
-  else if (!result.start && followed?.session !== session) followed = null; // другая партия, ходы которой неизвестны
+  else if (inExtension || (!result.start && followed?.session !== session)) followed = null; // вышли из партии или другая, ходы которой неизвестны
 }
 /** Что разбирать: партию со страницы, иначе партию на доске, а если она пуста — последнюю со страницы. */
 function gameToReview() {
@@ -1032,6 +1034,7 @@ function applyUnavailable(data) {
     ++analysisEpoch; engine.cancel(); lines = null; selected = null; draw();
   } else if (following) {
     ++analysisEpoch; engine.cancel(); following = false; externalPlacement = null; externalSession = null; pageEnd = null; pagePlaying = false;
+    followed = null; // со страницы ушли из партии: её разбор не предлагаем
     if (manualState) { ({game,side,previous} = manualState); manualState = null; }
     setExternalSide(side); selected = null; played = null; think(); draw();
   }

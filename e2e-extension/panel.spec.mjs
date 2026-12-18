@@ -61,10 +61,13 @@ test('первый запуск: до согласия ничего не раб�
 });
 
 test('отказ закрывает боковую панель, в следующий раз вопрос снова', async ({ fresh }) => {
-  // Настоящая боковая панель: открыть её можно только по нажатию.
+  // Настоящая боковая панель: открыть её можно только по нажатию — так же, как это делает значок (background.js).
   await fresh.evaluate(async () => {
-    const { id } = await chrome.windows.getCurrent();
-    addEventListener('click', () => chrome.sidePanel.open({ windowId: id }));
+    const { id } = await chrome.tabs.getCurrent();
+    addEventListener('click', () => {
+      chrome.sidePanel.setOptions({ tabId: id, path: `index.html?tab=${id}`, enabled: true });
+      chrome.sidePanel.open({ tabId: id });
+    });
   });
   const panels = () => fresh.evaluate(async () => (await chrome.runtime.getContexts({ contextTypes: ['SIDE_PANEL'] })).length);
   const inPanel = (id) => fresh.evaluate((i) => {
@@ -123,11 +126,13 @@ test('версия та же или сайт ответил не то: плаш�
   await expect(page.locator('.update')).toHaveCount(0);
 });
 
-test('значок открывает сайт в боковой панели', async ({ context, page }) => {
+test('значок открывает панель для своей вкладки, общей панели нет', async ({ context, page }) => {
   await expect(hints(page)).toHaveCount(3);
   const worker = context.serviceWorkers()[0];
-  await expect.poll(() => worker.evaluate(() => chrome.sidePanel.getPanelBehavior())).toEqual({ openPanelOnActionClick: true });
-  expect((await worker.evaluate(() => chrome.sidePanel.getOptions({}))).path).toContain('index.html');
+  // Панель открывает обработчик нажатия на значок, а не сам Chrome: так она привязана к вкладке.
+  await expect.poll(() => worker.evaluate(() => chrome.sidePanel.getPanelBehavior())).toEqual({ openPanelOnActionClick: false });
+  await expect.poll(async () => (await worker.evaluate(() => chrome.sidePanel.getOptions({}))).enabled).toBe(false);
+  expect(await worker.evaluate(() => chrome.action.onClicked.hasListeners())).toBe(true);
 });
 
 test('ходы, подсказки и сохранение партии', async ({ page }) => {
@@ -189,9 +194,9 @@ test('расстановки позиции нет, подсказки и зап
 });
 
 test('разбор партии работает внутри расширения', async ({ page }) => {
+  await expect(page.locator('#openReview')).toBeHidden(); // ходов нет — разбирать нечего
+  for (const s of ['f2', 'f3', 'e7', 'e5', 'g2', 'g4', 'd8', 'h4']) await tap(page, s);
   await page.locator('#openReview').click();
-  await page.locator('#source').fill('[White "Anna"]\n[Black "Boris"]\n[Result "0-1"]\n\n1. f3 e5 2. g4 Qh4# 0-1');
-  await page.locator('#reviewGo').click();
   await expect(page.locator('#headline')).toContainText('Checkmate. Black wins.');
   await page.locator('#reviewStart').click();
   await expect(page.locator('#coachTitle')).toContainText('f3');
@@ -249,6 +254,25 @@ test('доска следует за страницей анализа и воз
   await expect(page.locator('#title')).toHaveText('White moves');
   await expect(page.locator('#moves button')).toHaveCount(0);
   await expect(page.locator('#side')).toBeVisible(); // своя партия — сторону выбирает игрок
+});
+
+// Панель открыта для вкладки: на другой вкладке она не следит за её доской, а остаётся со своей партией.
+test('панель привязана к своей вкладке: другая вкладка её не уводит', async ({ context, page }) => {
+  await context.route('https://www.chess.com/**', (r) => r.fulfill({ contentType: 'text/html',
+    body: r.request().url().endsWith('/live/1') ? liveBoard(MATE.slice(0, 3)) : boardPage(true) }));
+  const own = await context.newPage();
+  await own.goto('https://www.chess.com/game/live/1');
+  const id = await page.evaluate(async () => (await chrome.tabs.query({ url: 'https://www.chess.com/game/live/1' }))[0].id);
+  await page.goto(page.url().replace(/index\.html.*/, `index.html?tab=${id}`));
+  await own.bringToFront();
+  await expect(page.locator('#moves button')).toHaveCount(3);
+  const other = await context.newPage();
+  await other.goto('https://www.chess.com/analysis');
+  await other.bringToFront();
+  await page.waitForTimeout(1500);
+  await expect(page.locator('#moves button')).toHaveCount(3);
+  await redraw(own, MATE); // своя партия идёт дальше, пока открыта другая вкладка
+  await expect(page.locator('#title')).toHaveText('Checkmate');
 });
 
 // Страница партии, на которой ходы меняются без перезагрузки.
@@ -474,15 +498,33 @@ test('разбор после партии: адрес сменился, дос�
   await reviewed(page);
 });
 
-test('разбор после партии: сайт уже показывает доску для новой или другую страницу', async ({ context, page }) => {
+test('доска на странице ещё не распознана: разбора своей партии нет', async ({ context, page }) => {
+  for (const s of ['e2', 'e4']) await tap(page, s);
+  await expect(page.locator('#openReview')).toBeVisible();
+  // Доска без королей: прочитать позицию нельзя, панель ждёт
+  await context.route('https://www.chess.com/**', (r) => r.fulfill({ contentType: 'text/html',
+    body: '<wc-chess-board style="display:block;width:400px;height:400px"><div class="piece wp square-55"></div></wc-chess-board>' }));
+  const tab = await context.newPage();
+  await tab.goto('https://www.chess.com/analysis');
+  await tab.bringToFront();
+  await expect(page.locator('#title')).toHaveText('Board synchronization');
+  await expect(page.locator('#openReview')).toBeHidden();
+});
+
+// Вышли из партии — она забыта: разбор только там, где есть ходы.
+test('вышли из партии: доска для новой — разбора прежней нет', async ({ context, page }) => {
   const tab = await finishGame(context, page);
+  await expect(page.locator('#openReview')).toBeVisible();
   await redraw(tab, []);
   await expect(page.locator('#title')).toHaveText('White moves');
-  await reviewed(page);
-  await page.evaluate(() => document.querySelector('[data-review-close]').click());
+  await expect(page.locator('#openReview')).toBeHidden();
+});
+
+test('вышли из партии: другая страница — разбора прежней нет', async ({ context, page }) => {
+  const tab = await finishGame(context, page);
   await tab.goto('https://www.chess.com/home');
   await expect(page.locator('#title')).toHaveText('White moves');
-  await reviewed(page);
+  await expect(page.locator('#openReview')).toBeHidden();
 });
 
 test('разбор после партии на Lichess: варианты анализа не мешают', async ({ context, page }) => {
