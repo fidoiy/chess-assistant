@@ -1,5 +1,6 @@
 // Доска: отрисовка, перетаскивание (мышь и палец), клики, клавиатура, стрелки.
 import { FILES } from './position.js';
+import { dotOwner } from './trail.js';
 
 const NAMES = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight', P: 'pawn' };
 export const pieceName = (code) => `${code[0] === 'w' ? 'white' : 'black'} ${NAMES[code[1]]}`;
@@ -582,6 +583,7 @@ export class Board {
     });
     const repeat = (k) => moves.findIndex((m) => m.from === moves[k].from && m.to === moves[k].to) < k;
     if (!bare) routes.forEach(({ dots }, k) => !repeat(k) && dots.forEach((p) => { (owners[`${p.x} ${p.y}`] ??= new Set()).add(k); }));
+    const sets = routes.map(({ dots }) => new Set(dots.map((p) => `${p.x} ${p.y}`)));
     const group = (m, html) => {
       const g = document.createElementNS(SVG, 'g');
       g.setAttribute('class', `arrow n${m.rank + 1}`);
@@ -611,11 +613,11 @@ export class Board {
       const own = badges[k];
       if (own.twin || bare) return group(m, '');
       return group(m, `<g class="way">${routes[k].dots.map((p) => {
-        // Общая точка одна: цвета ходов чередуются, а при наведении видна вся линия выбранного.
+        // Общая точка одна: её цвет выбирает dotOwner, а при наведении видна вся линия выбранного.
         const shared = [...owners[`${p.x} ${p.y}`]];
         const name = ['step'];
         if (shared.length > 1) name.push('shared');
-        if (shared[p.n % shared.length] !== k) name.push('skip');
+        if (dotOwner(sets, shared, p.n) !== k) name.push('skip');
         if (badges.some((b) => hits(p, b.cx, b.cy))) name.push('skip');
         // При наведении свой номер уходит в угол клетки (см. .mid в стилях).
         const shift = own.mid ? 0.3 : 0;
