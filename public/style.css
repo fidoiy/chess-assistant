@@ -425,7 +425,7 @@ progress::-moz-progress-bar { background: var(--m1); }
 #nameB { padding-left: 8px; }
 .report .duo { width: 24px; height: 24px; padding: 1px; border-radius: 6px; }
 .report .duo img { width: 22px; height: 22px; margin: 0; }
-.acc > * { height: 36px; border-bottom: 1px solid var(--line); }
+.report .acc > * { height: 36px; padding-top: 6px; border-bottom: 1px solid var(--line); vertical-align: baseline; } /* подпись на одной линии с цифрами, строка 24 px посередине ячейки */
 .acc th { color: var(--fg-64); }
 .acc td { font-size: 22px; letter-spacing: -.02em; }
 .report tbody tr:first-child > * { padding-top: 4px; }
@@ -433,7 +433,7 @@ progress::-moz-progress-bar { background: var(--m1); }
 /* Значки стоят по одной линии, названия — по другой */
 .report th span { display: grid; grid-template-columns: 18px auto; align-items: center; justify-content: center; gap: 8px; text-align: left; }
 .report th b { font-weight: 400; }
-.report th b::after { content: attr(data-widest); display: block; height: 0; overflow: hidden; visibility: hidden; }
+.report th b::after { content: attr(data-widest); display: block; height: 0; overflow: hidden; visibility: hidden; white-space: pre; }
 .report em { display: block; width: 18px; height: 18px; border-radius: 50%; }
 
 /* Бот: вид партии, под ним слова тренера. */
