@@ -278,7 +278,11 @@ button.hint > * { transition: transform .15s var(--ease); }
 #bot:not([hidden]) + .bar { margin-top: var(--space); }
 #bot:not([hidden]):has(#botCoach[hidden]) + .bar { margin-top: 8px; }
 /* Сторона и время на ход рядом: подпись сверху, переключатель под ней */
-.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 12px; margin-top: 12px; transition: grid-template-columns .2s var(--ease), column-gap .2s var(--ease); }
+/* Доска со страницы сама говорит, за кого играем: выбор стороны тает, время на ход занимает его место */
+.pair #side { transition: opacity .15s ease-out .1s, visibility 0s; } /* возвращается: сначала место, потом сам выбор */
+.pair.single { grid-template-columns: minmax(0, 0fr) minmax(0, 1fr); column-gap: 0; transition-delay: .08s; } /* уходит: сначала тает, потом уступает место */
+.pair.single #side { overflow: hidden; white-space: nowrap; opacity: 0; visibility: hidden; transition: opacity .1s ease-out, visibility 0s .28s; }
 .pair .line { flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; height: auto; border: 0; font-size: 14px; line-height: 18px; }
 .pair .line .pick { width: 100%; }
 #prefs:not([hidden]) ~ .bar--nav { margin-top: 12px; }

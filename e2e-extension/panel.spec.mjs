@@ -239,10 +239,16 @@ test('доска следует за страницей анализа и воз
   await expect(page.locator('#title')).toHaveText('Black moves');
   await expect(page.locator('#moves button')).toHaveCount(1);
   await noHints(page); // доска повёрнута к белым, ходят чёрные
+  await expect(page.locator('#openReview')).toBeVisible(); // анализ — не партия: разбор доступен всегда
+  // Сторону задаёт доска на странице: переключателя нет, время думать — на всю строку.
+  await expect(page.locator('#side')).toBeHidden();
+  await expect(page.locator('#time')).toBeVisible();
+  expect(await page.locator('#time').evaluate((e) => e.offsetWidth)).toBeGreaterThan(await page.locator('#prefs').evaluate((e) => e.offsetWidth * 0.9));
   await tab.close();
   await page.bringToFront();
   await expect(page.locator('#title')).toHaveText('White moves');
   await expect(page.locator('#moves button')).toHaveCount(0);
+  await expect(page.locator('#side')).toBeVisible(); // своя партия — сторону выбирает игрок
 });
 
 // Страница партии, на которой ходы меняются без перезагрузки.
@@ -285,6 +291,7 @@ test('мат на странице партии: значок и конфетт�
   await tab.goto('https://www.chess.com/play/computer');
   await tab.bringToFront();
   await expect(page.locator('#moves button')).toHaveCount(3);
+  await expect(page.locator('#openReview')).toBeHidden(); // партия с компьютером сайта ещё идёт
   // Конфетти живёт недолго: записываем само появление, а не ловим его опросом.
   await page.evaluate(() => {
     window.effects = [];
@@ -294,7 +301,69 @@ test('мат на странице партии: значок и конфетт�
   await redraw(tab, MATE);
   await expect(page.locator('#title')).toHaveText('Checkmate');
   await expect(page.locator('.mate svg')).toBeVisible();
+  await expect(page.locator('#openReview')).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.effects)).toEqual(['salute salute--lost']);
+});
+
+// Партия на сайте идёт — разбора нет. Кончилась не матом (сдача, время, ничья, уход) — разбор появляется.
+const ENDS = [
+  ['Black Won', 'by resignation', 'White resigned', 'Black wins'],
+  ['White Won', 'on time', 'Time out', 'White wins'],
+  ['Game Drawn', 'by agreement', 'Draw', 'By agreement'],
+  ['Black Won', 'by abandonment', 'Game abandoned', 'Black wins'],
+];
+for (const [head, how, title, note] of ENDS) {
+  test(`партия на chess.com: ${head} ${how} — итог и разбор`, async ({ context, page }) => {
+    await context.route('https://www.chess.com/**', (r) => r.fulfill({ contentType: 'text/html', body: liveBoard(MATE.slice(0, 3)) }));
+    const tab = await context.newPage();
+    await tab.goto('https://www.chess.com/game/live/1');
+    await tab.bringToFront();
+    await expect(page.locator('#moves button')).toHaveCount(3);
+    await expect(page.locator('#title')).toHaveText('Black moves');
+    await expect(page.locator('#openReview')).toBeHidden();
+    await tab.evaluate(([h, s]) => document.body.insertAdjacentHTML('beforeend',
+      `<div class="game-over-modal-content"><div class="header-title-component">${h}</div><div class="header-subtitle-component">${s}</div></div>`), [head, how]);
+    await expect(page.locator('#title')).toHaveText(title);
+    await expect(page.locator('#note')).toHaveText(note);
+    await expect(page.locator('#openReview')).toBeVisible();
+    // Окно итога закрыли: в записи ходов остался результат, партия всё так же окончена.
+    await tab.evaluate((r) => { document.querySelector('.game-over-modal-content').remove(); document.querySelector('wc-simple-move-list').insertAdjacentHTML('beforeend', `<div class="game-result">${r}</div>`); },
+      head.startsWith('White') ? '1-0' : head.startsWith('Black') ? '0-1' : '½-½');
+    await page.waitForTimeout(1500);
+    await expect(page.locator('#title')).toHaveText(title);
+    await expect(page.locator('#openReview')).toBeVisible();
+  });
+}
+
+test('открыли уже законченную партию: итог и разбор сразу', async ({ context, page }) => {
+  await context.route('https://www.chess.com/**', (r) => r.fulfill({ contentType: 'text/html',
+    body: liveBoard(MATE.slice(0, 3)).replace('</wc-simple-move-list>', '<div class="game-result">0-1</div></wc-simple-move-list>') }));
+  const tab = await context.newPage();
+  await tab.goto('https://www.chess.com/game/live/123');
+  await tab.bringToFront();
+  await expect(page.locator('#moves button')).toHaveCount(3);
+  await expect(page.locator('#title')).toHaveText('Game over');
+  await expect(page.locator('#note')).toHaveText('Black wins');
+  await expect(page.locator('#openReview')).toBeVisible();
+});
+
+test('партия на Lichess: идёт — разбора нет, сдались — разбор есть', async ({ context, page }) => {
+  const names = { r: 'rook', n: 'knight', b: 'bishop', q: 'queen', k: 'king', p: 'pawn' };
+  const html = liveBoard(MATE.slice(0, 3)).replace(/<wc-simple-move-list>.*/, '')
+    .replace(/<wc-chess-board[^>]*>/, '<style>piece{position:absolute;width:50px;height:50px}</style><cg-board style="display:block;position:relative;width:400px;height:400px">')
+    .replace('</wc-chess-board>', '</cg-board>')
+    .replace(/<div class="piece ([wb])(.) square-(.)(.)"><\/div>/g, (_, c, p, f, r) => `<piece class="${c === 'w' ? 'white' : 'black'} ${names[p]}" style="left:${(f - 1) * 50}px;top:${(8 - r) * 50}px"></piece>`)
+    + `<div class="round__app"><div class="moves"><move>f3</move><move>e5</move><move>g4</move></div></div>`;
+  await context.route('https://lichess.org/**', (r) => r.fulfill({ contentType: 'text/html', body: html }));
+  const tab = await context.newPage();
+  await tab.goto('https://lichess.org/abcdefgh');
+  await tab.bringToFront();
+  await expect(page.locator('#moves button')).toHaveCount(3);
+  await expect(page.locator('#openReview')).toBeHidden();
+  await tab.evaluate(() => document.querySelector('.round__app').insertAdjacentHTML('beforeend',
+    '<div class="result-wrap"><p class="result">0-1</p><p class="status">White resigned • Black is victorious</p></div>'));
+  await expect(page.locator('#title')).toHaveText('White resigned');
+  await expect(page.locator('#openReview')).toBeVisible();
 });
 
 // С анимацией фигур chess.com рисует доску на canvas: фигур в разметке нет, позиция — только по записи ходов.

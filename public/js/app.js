@@ -18,6 +18,9 @@ const HINTS = 3;
 // Safari на iPhone показывает нажатое состояние кнопок (:active) только если на странице слушают касания.
 document.addEventListener('touchstart', () => {}, { passive: true });
 let following = false;
+/** Итог партии со страницы { result, reason, loser, key }: key — ходы, после которых сайт его объявил. */
+let pageEnd = null;
+let pagePlaying = false; // на странице идёт партия: разбор — когда она кончится
 let externalSession = null;
 let externalPlacement = null;
 let manualState = null;
@@ -72,7 +75,7 @@ const canGrab = (sq) => !following && !reviewer?.on && (edit
   ? !!edit.pieces[sq]
   : !asking && !botTurn() && board.pieces[sq]?.[0] === game.turn && !status().over);
 /** Партию заканчивают и правила, и договорённость с ботом. */
-const status = () => (bot?.end ? { over: true, ...bot.end } : game.status());
+const status = () => (bot?.end ? { over: true, ...bot.end } : pageOver() || game.status());
 
 /** Сторону выбирают перед партией с ботом, дальше она не меняется. game.side — за кого игрок играет эту партию:
     Restore может вернуть прежнюю, сыгранную за другую сторону. */
@@ -395,13 +398,15 @@ function drawBot() {
   $('ask').textContent = ASK[choosing] || '';
   const setting = !!choosing && !TALK.includes(choosing); // настраиваем партию: прочие настройки не отвлекают
   $('prefs').hidden = !!bot || setting; // сторону выбирают до партии, время нужно только подсказкам
+  // Следим за доской на странице: кто внизу, за того и играем — выбирать сторону не нужно.
+  $('prefs').classList.toggle('single', following);
   $('setup').hidden = !!choosing;
   for (const id of ['botModes', 'botLevels', 'botSides', ...TALK]) $(id).hidden = choosing !== id;
   for (const id of ['bot', 'botStop']) $(id).hidden = !bot;
   $('botHint').hidden = !bot?.learn || over;
   for (const id of ['botDraw', 'botResign']) $(id).hidden = !bot || over;
   $('botNew').hidden = !bot || !over;
-  $('openReview').hidden = !!bot && !over; // разбор — после партии
+  $('openReview').hidden = (!!bot && !over) || (following && pagePlaying); // разбор — после партии
   for (const id of ['playBot', 'edit']) $(id).hidden = !!bot;
   $('eval').classList.toggle('off', practice());
   if (!bot) return;
@@ -939,6 +944,32 @@ setTimeout(readBook, 500);
 
 
 // Synchronization is deliberately separate from the original HTML, CSS and Board renderer.
+const SIDES = { w: 'White', b: 'Black' };
+const DRAWN = { agreement: 'By agreement', repetition: 'By repetition', material: 'Not enough pieces to checkmate',
+  fifty: 'Fifty-move rule', timeout: 'Time out, not enough pieces to win', stalemate: 'Draw: no legal moves' };
+/** Партию закончил сайт — сдачей, временем, ничьей или уходом: итог стоит на её последнем ходу. Мат и пат доска видит сама. */
+function pageOver() {
+  if (!following || !pageEnd || game.cursor !== game.moves.length || game.uciMoves.join(' ') !== pageEnd.key) return null;
+  if (game.status().over) return null;
+  const { result, reason, loser } = pageEnd;
+  if (reason === 'abort') return { over: true, title: 'Game aborted', note: 'No result', share: 0.5 };
+  const winner = result === '1-0' ? 'w' : result === '0-1' ? 'b' : null;
+  if (!winner) return { over: true, title: reason === 'stalemate' ? 'Stalemate' : 'Draw', note: DRAWN[reason] || 'Game drawn', share: 0.5 };
+  const note = `${SIDES[winner]} wins`, share = winner === 'w' ? 1 : 0;
+  const title = reason === 'resign' ? `${SIDES[loser || (winner === 'w' ? 'b' : 'w')]} resigned`
+    : { timeout: 'Time out', abandon: 'Game abandoned', checkmate: 'Checkmate' }[reason] || 'Game over';
+  return { over: true, title, note, share };
+}
+/** Что сайт сказал о конце партии. Окно итога закрыли — он остаётся, пока на странице та же партия. */
+function readPageEnd(result, info) {
+  const key = (result.line || game.uciMoves).join(' ');
+  const ended = info?.ended;
+  if (ended) pageEnd = ended.reason || pageEnd?.key !== key ? { ...ended, key } : { ...pageEnd, result: ended.result || pageEnd.result };
+  else if (pageEnd?.key !== key) pageEnd = null;
+  const moves = result.line || game.uciMoves;
+  const whole = result.line && result.line.join(' ') !== game.uciMoves.join(' ') ? new Game(START_FEN, result.line) : game;
+  pagePlaying = !!info?.game && moves.length > 0 && pageEnd?.key !== key && !whole.status().over;
+}
 function beginFollowing() {
   if (following) return;
   manualState = {game, side, previous};
@@ -964,7 +995,7 @@ function gameToReview() {
   if (followed && !own && (!following || !externalPlacement || externalSession === followed.session)) return followed;
   return game.moves.length && (!externalPlacement || externalSession !== null) ? { start: game.start, moves: game.moves.map((m) => m.uci), side } : null;
 }
-function applyPosition(result, orientation, session) {
+function applyPosition(result, orientation, session, info) {
   const wasFollowing = following;
   beginFollowing();
   const same = wasFollowing && externalSession === session;
@@ -988,6 +1019,7 @@ function applyPosition(result, orientation, session) {
   if (game.fen !== result.fen) { game = new Game(result.fen); advanced = false; }
   setExternalSide(orientation);
   rememberGame(result, session);
+  readPageEnd(result, info);
   previous = null;
   played = advanced ? game.last : null;
   if (advanced) moveSound();
@@ -999,7 +1031,7 @@ function applyUnavailable(data) {
     beginFollowing(); externalPlacement = data; setExternalSide(data.orientation);
     ++analysisEpoch; engine.cancel(); lines = null; selected = null; draw();
   } else if (following) {
-    ++analysisEpoch; engine.cancel(); following = false; externalPlacement = null; externalSession = null;
+    ++analysisEpoch; engine.cancel(); following = false; externalPlacement = null; externalSession = null; pageEnd = null; pagePlaying = false;
     if (manualState) { ({game,side,previous} = manualState); manualState = null; }
     setExternalSide(side); selected = null; played = null; think(); draw();
   }
@@ -1015,7 +1047,7 @@ function dispatchSync(apply, fresh) {
 // Only the extension has this module; the site runs without it.
 if (inExtension) {
   import('../recognition/panel.js').then(({ connectRecognition }) => connectRecognition(
-    (result, orientation, session, fresh) => dispatchSync(() => applyPosition(result, orientation, session), fresh),
+    (result, orientation, session, fresh, info) => dispatchSync(() => applyPosition(result, orientation, session, info), fresh),
     (data) => dispatchSync(() => applyUnavailable(data)),
   ));
 }
