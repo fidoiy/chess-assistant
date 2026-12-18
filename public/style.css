@@ -58,7 +58,7 @@ button { cursor: pointer; }
 .pill {
   height: 44px; padding: 0 20px; border-radius: 32px; border: 1px solid var(--line); background: transparent;
   font-size: 14px; font-weight: 500; letter-spacing: -.01em; white-space: nowrap;
-  transition: background .2s, opacity .2s, transform .2s var(--ease);
+  transition: background .15s, opacity .2s, transform .15s var(--ease);
 }
 .pill:active:not(:disabled) { transform: scale(.97); }
 .pill:disabled { opacity: .35; cursor: default; }
@@ -70,9 +70,11 @@ button { cursor: pointer; }
 
 /* Сцена: доска главная, панель рядом */
 .stage {
-  --size: min((100dvh - 2 * var(--top)) * .86, 100dvh - 160px, 100vw - 2 * var(--pad) - var(--panel) - var(--gap) - 40px, 680px);
+  /* Подписи шкалы висят слева от сетки: их ширину добавляем к левому полю, чтобы весь видимый блок стоял ровно по центру */
+  --odds: 38px;
+  --size: min((100dvh - 2 * var(--top)) * .86, 100dvh - 160px, 100vw - 2 * var(--pad) - var(--panel) - var(--gap) - var(--odds) - 20px, 680px);
   display: grid; grid-template-columns: auto minmax(0, var(--panel)); gap: var(--gap);
-  justify-content: center; align-content: center; flex: 1; padding: 8px var(--pad);
+  justify-content: center; align-content: center; flex: 1; padding: 8px var(--pad) 8px calc(var(--pad) + var(--odds));
 }
 /* Над и под доской — полоски для ходов каждой стороны; место занято всегда, доска не прыгает */
 .boardwrap { grid-area: 1 / 1; display: grid; grid-template: ". top" var(--strip) "eval board" auto ". bottom" var(--strip) / 4px var(--size); gap: 8px 16px; align-content: start; }
@@ -85,7 +87,7 @@ button { cursor: pointer; }
 .odds b { font-weight: 600; color: var(--fg); }
 .odds--b, .flip .odds--w { bottom: auto; top: 0; }
 .flip .odds--b { top: auto; bottom: 0; }
-@media (max-width: 1100px) { .odds { right: calc(100% + 4px); } } /* поле слева узкое */
+@media (max-width: 1100px) { .odds { right: calc(100% + 4px); } .stage { --odds: 34px; } } /* поле слева узкое */
 .eval { position: relative; height: var(--size); border-radius: 8px; overflow: hidden; background: #1b1b1b; box-shadow: 0 0 0 1px var(--line); }
 .eval i { position: absolute; inset: 0; background: #fff; transform: scaleY(var(--w, .5)); transform-origin: bottom; transition: transform .5s var(--ease); }
 .flip .eval i { transform-origin: top; }
@@ -118,8 +120,9 @@ button { cursor: pointer; }
 .sq.to::after { content: ""; position: absolute; inset: 36%; border-radius: 50%; background: rgb(27 27 27 / .3); }
 .sq.to.full::after { inset: 4%; background: none; border: 5px solid rgb(27 27 27 / .28); }
 .sq span { position: absolute; font-size: clamp(10px, 1.5vmin, 12px); line-height: 1; font-weight: 500; opacity: .9; pointer-events: none; }
-.sq .r { top: 5px; left: 5px; }
-.sq .f { bottom: 5px; right: 5px; }
+/* Отступ растёт с клеткой: 4 px на маленьком телефоне, 7 px на большой доске */
+.sq .r { top: clamp(4px, 9%, 7px); left: clamp(4px, 9%, 7px); }
+.sq .f { bottom: clamp(4px, 9%, 7px); right: clamp(4px, 9%, 7px); }
 
 .pieces, .arrows, .lines, .tiles, .threat { position: absolute; inset: 0; pointer-events: none; }
 .arrows, .lines, .tiles, .threat { width: 100%; height: 100%; }
@@ -160,7 +163,7 @@ button { cursor: pointer; }
 .fresh .num { transform-box: fill-box; transform-origin: center; animation: pop .35s var(--ease) calc(var(--i, 0) * 70ms + 220ms) backwards; }
 .fresh .arrow rect { animation: preview .4s var(--ease) calc(var(--i, 0) * 70ms + 160ms) backwards; }
 @keyframes draw { from { opacity: 0; } }
-@keyframes pop { from { transform: scale(0); opacity: 0; } }
+@keyframes pop { from { transform: scale(.5); opacity: 0; } } /* не из точки: вырастает из половины и проявляется */
 
 /* Осколки побитой фигуры */
 .fx { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
@@ -177,7 +180,7 @@ button { cursor: pointer; }
 .mark.last-col span { left: auto; right: 4px; translate: 0; }
 .mark.say b { animation: stamp .45s cubic-bezier(.3, 1.5, .5, 1) .22s backwards; }
 .mark.say span { animation: say 2s var(--ease) .3s; }
-@keyframes stamp { from { transform: scale(0) rotate(-35deg); opacity: 0; } }
+@keyframes stamp { from { transform: scale(.5) rotate(-35deg); opacity: 0; } }
 @keyframes say { 0% { opacity: 0; transform: translateY(10px) scale(.85); } 14%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-5px); } }
 
 .promo { position: absolute; inset: 0; z-index: 8; display: grid; place-content: center; background: rgb(10 10 10 / .5); }
@@ -217,7 +220,11 @@ h1 { font-size: 34px; line-height: 1.1; font-weight: 500; letter-spacing: -.035e
 }
 @media (hover: hover) { button.hint:hover, .bar button:hover:not(:disabled, [aria-pressed="true"]) { background: var(--soft-hover); } }
 button.hint:active, .bar button:active:not(:disabled, [aria-pressed="true"]) { background: var(--line); }
-.hint__n { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: #fff; font-size: 12px; line-height: 1; font-weight: 600; }
+.hint__n { --d: 18px; width: var(--d); height: var(--d); border-radius: 50%; display: grid; place-items: center; background: var(--c); color: #fff; font-size: 12px; line-height: 1; font-weight: 600; }
+/* Цифра ровно по центру круга: строка обрезана до высоты цифры. Без text-box (Firefox) остаётся центр по строке */
+@supports (text-box: trim-both cap alphabetic) {
+  .hint__n { display: block; box-sizing: border-box; padding-top: calc((var(--d) - 1cap) / 2); text-align: center; text-box: trim-both cap alphabetic; }
+}
 /* Ход с оценкой на одной базовой линии */
 .hint__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; white-space: nowrap; }
 .hint__san { font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: -.02em; }
@@ -237,13 +244,16 @@ button.hint:active, .bar button:active:not(:disabled, [aria-pressed="true"]) { b
 
 .bar { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-radius: 12px; overflow: hidden; }
 /* Значок и подпись всегда в одну строку */
-.bar button { display: grid; grid-auto-flow: column; place-items: center; place-content: center; gap: 6px; white-space: nowrap; height: 44px; padding: 0; border: 0; background: var(--soft); outline-offset: -2px; font-size: 14px; line-height: 16px; font-weight: 500; transition: background .2s; }
+.bar button { display: grid; grid-auto-flow: column; place-items: center; place-content: center; gap: 6px; white-space: nowrap; height: 44px; padding: 0; border: 0; background: var(--soft); outline-offset: -2px; font-size: 14px; line-height: 16px; font-weight: 500; transition: background .15s; }
 /* Обычно подпись в одну строку; если читатель раздвинул буквы, переносится, а не режется */
 .bar button > span { white-space: normal; }
 /* Оптическая середина: значок без пустых полей (icons.js), подпись — по высоте заглавных, без места под хвосты букв */
 :is(button, .pill, .pick span) > svg.trim { width: auto !important; }
 :is(.bar button, .pill, .tools .pick span) > :is(span, b) { text-box: trim-both cap alphabetic; }
-.bar button > * { transition: opacity .2s; }
+.bar button > * { transition: opacity .2s, transform .15s var(--ease); }
+/* Нажатие чувствуется: в сплошном ряду кнопок сжимается только содержимое — форма ряда и разделители на месте */
+:is(.bar button:active:not(:disabled, [aria-pressed="true"]), button.hint:active) > * { transform: scale(.96); }
+button.hint > * { transition: transform .15s var(--ease); }
 .bar button:disabled { cursor: default; }
 .bar button:disabled > * { opacity: .35; }
 #erase[aria-pressed="true"] { background: var(--danger); color: var(--on-danger); }
@@ -434,6 +444,11 @@ progress::-moz-progress-bar { background: var(--m1); }
 #setup #playBot { background: var(--go); color: var(--on-go); }
 @media (hover: hover) { #setup #playBot:hover { background: color-mix(in srgb, var(--go), var(--on-go) 8%); } }
 #setup #playBot:active { background: color-mix(in srgb, var(--go), var(--on-go) 16%); }
+/* Отдельные карточки (Game Review, Set position, Practice) нажимаются целиком, как .pill */
+#setup:has(#playBot:not([hidden])) > button { transition: background .15s, transform .15s var(--ease); }
+#setup:has(#playBot:not([hidden])) > button:active:not(:disabled) { transform: scale(.97); }
+#setup:has(#playBot:not([hidden])) > #playBot:active { transform: scale(.98); } /* крупная карточка: тот же видимый сдвиг края */
+#setup:has(#playBot:not([hidden])) > button:active > * { transform: none; }
 
 #review-load label[for] { display: block; margin-top: 8px; font-size: 14px; line-height: 20px; color: var(--fg-64); }
 textarea { display: block; width: 100%; margin-top: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: inherit; font: inherit; font-size: 14px; line-height: 20px; resize: vertical; }
@@ -459,8 +474,9 @@ textarea:has(+ .found.ok) { border-color: var(--m1); }
 :is(.tip, .help, .note, .found, #headline, #coachText, #botText) { text-wrap: pretty; }
 .tip { margin: 8px 0; font-size: 14px; line-height: 18px; color: var(--fg-64); }
 /* Перед подсказкой — лампочка: это совет, а не результат */
-.tip, .found:not(.ok, .busy, .bad), .help:not(.on, .erase) { display: flex; align-items: center; gap: 10px; }
-:is(.tip, .found:not(.ok, .busy, .bad), .help:not(.on, .erase, :empty))::before { content: ""; flex: none; width: 22px; height: 22px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 17c0-1.8-.8-2.6-1.7-3.6a6 6 0 1 1 9.4 0c-.9 1-1.7 1.8-1.7 3.6ZM9.8 20h4.4'/%3E%3C/svg%3E") center / contain no-repeat; }
+/* Лампочка — по середине текста; видимый край рисунка (в маске он с 5-го пикселя из 24) — на левой линии панели */
+.tip, .found:not(.ok, .busy, .bad), .help:not(.on, .erase) { display: grid; grid-template-columns: 17px minmax(0, 1fr); align-content: center; align-items: center; gap: 10px; }
+:is(.tip, .found:not(.ok, .busy, .bad), .help:not(.on, .erase, :empty))::before { content: ""; width: 22px; height: 22px; margin-left: -5px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 17c0-1.8-.8-2.6-1.7-3.6a6 6 0 1 1 9.4 0c-.9 1-1.7 1.8-1.7 3.6ZM9.8 20h4.4'/%3E%3C/svg%3E") center / contain no-repeat; }
 
 @media (max-width: 1100px) { #review .tools .bar button, .tools .pick span { gap: 3px; font-size: 12px; } .tools svg { width: 14px; height: 14px; } :root { --panel: 350px; --gap: 32px; } .hint { column-gap: 8px; padding: 0 8px; } }
 
@@ -486,8 +502,6 @@ textarea:has(+ .found.ok) { border-color: var(--m1); }
   .eval i { transform: scaleX(var(--w, .5)); transform-origin: left; }
   .flip .eval i { transform-origin: right; }
   .board { border-radius: 8px; }
-  .sq .r { top: 2px; left: 2px; }
-  .sq .f { bottom: 2px; right: 2px; }
   /* Подсказки всегда под доской, одной строкой */
   .hints, .hints.top { grid-area: bottom; width: 100%; min-height: var(--strip); }
   .hint { grid-template-columns: 18px minmax(0, 1fr); column-gap: 6px; padding: 0 6px; }
@@ -521,6 +535,8 @@ textarea:has(+ .found.ok) { border-color: var(--m1); }
   .report .report__table { overflow: visible; }
   #review > .moves { flex: none; } /* высота панели свободная, делить нечего */
   /* Главная кнопка редактора всегда под рукой */
+  /* Фокус с клавиатуры не уходит под закреплённую кнопку */
+  html:has(#editor:not([hidden])) { scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
   .row--go { position: sticky; bottom: 0; z-index: 2; margin-top: 0; padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); background: var(--bg); }
 }
 /* Телефон вертикально: доска и всё остальное по одним полям */
@@ -542,7 +558,7 @@ textarea:has(+ .found.ok) { border-color: var(--m1); }
 /* Длинный ход и оценка рядом не помещаются: важнее ход */
 @media (max-width: 380px) { .hint__san { font-size: 14px; } .hint__san.long + .hint__score { display: none; } }
 @media (max-width: 345px) {
-  .hint__n { width: 16px; height: 16px; }
+  .hint__n { --d: 16px; }
   .hint { grid-template-columns: 16px minmax(0, 1fr); padding: 0 6px; }
 }
 /* Телефон горизонтально: доска во всю высоту слева и остаётся на месте, справа прокручивается панель */
@@ -595,4 +611,16 @@ textarea:has(+ .found.ok) { border-color: var(--m1); }
 .panel > :nth-child(n + 6) { animation-delay: 160ms; }
 .hints.fresh .hint > * { animation: rise .4s var(--ease) calc(var(--i, 0) * 60ms) backwards; }
 
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
+/* Сенсорный экран: зона нажатия не меньше 44 px, вид прежний. Полосы кнопок больше не обрезают
+   содержимое, чтобы невидимая зона выходила за край; скругление теперь у крайних видимых кнопок */
+@media (pointer: coarse) {
+  :is(.bar, .hints) { overflow: visible; }
+  :is(.bar, .hints) > :nth-child(1 of :not([hidden])) { border-start-start-radius: inherit; border-end-start-radius: inherit; }
+  :is(.bar, .hints) > :nth-last-child(1 of :not([hidden])) { border-start-end-radius: inherit; border-end-end-radius: inherit; }
+  :is(.bar button, .hint) { position: relative; }
+  :is(.bar button, .hint, .theme)::after { content: ""; position: absolute; z-index: 1; inset: min(0px, (100% - 48px) / 2) 0; } /* 48 — с запасом на дробные пиксели; поверх соседнего блока вроде графика */
+  .pick input { z-index: 1; top: min(0px, (100% - 48px) / 2); bottom: auto; height: max(100%, 48px); } /* у переключателей растёт сама невидимая радиокнопка: нажатие попадает прямо в неё. Высота явная: Safari не растягивает радиокнопку между top и bottom */
+  /* Панели разбора появляются с анимацией и становятся отдельными слоями: без этого график, стоящий ниже по коду, перекрывает их зоны нажатия */
+  :is(#reviewTools, #review-steps) { position: relative; z-index: 1; }
+}
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } :is(.pill, #setup > button, .bar button > *, button.hint > *):active, :is(.bar button, button.hint):active > * { transform: none !important; } }

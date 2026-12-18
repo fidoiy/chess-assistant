@@ -60,7 +60,7 @@ html:not([data-accepted]) body > :not(.risk) { display: none !important; }
 @media (max-width: 919px) {
   .hints, .hints.top { min-height: 36px; border-radius: 10px; }
   .hint { grid-template-columns: 14px minmax(0, 1fr); column-gap: 6px; height: auto; min-height: 36px; }
-  .hint__n { width: 14px; height: 14px; font-size: 9px; }
+  .hint__n { --d: 14px; width: 14px; height: 14px; font-size: 9px; }
   .hint__san { font-size: 13px; line-height: 16px; }
   .hint__san.long { font-size: 12px; }
   .moves .man { width: 18px; height: 18px; border-radius: 4px; }

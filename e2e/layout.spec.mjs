@@ -86,6 +86,7 @@ test('значок с подписью стоит по середине кноп
 
 test('значок и подпись кнопки в одну строку на любой ширине', async ({ page, isMobile }) => {
   test.skip(isMobile, 'ширину меняем на компьютере');
+  test.setTimeout(90_000); // 13 ширин на семи экранах: в Safari это около 32 с, впритык к обычным 30
   await open(page, { moves: GAME });
   const check = async (name) => {
     for (const [width, height] of [[320, 700], [360, 800], [375, 812], [384, 832], [390, 844], [430, 932], [768, 1024], [920, 700], [1280, 720], [568, 320], [667, 375], [720, 450], [844, 390]]) {
@@ -265,4 +266,60 @@ test('текст: только размеры из шкалы, хорошо ви
   await check('ходы');
   await page.locator('#reviewOther').click();
   await check('загрузка');
+});
+
+// Пальцем попасть легко: у каждой кнопки зона нажатия не меньше 44 px (у строк записи партии — 24), а вид прежний и соседей она не перекрывает.
+const touchAreas = (page) => page.evaluate(async () => {
+  const out = [];
+  const all = [...document.querySelectorAll('.bar button, .hint, .pick label, .moves button, .pill')].filter((e) => e.getClientRects().length && !e.closest('[hidden]'));
+  const owner = (x, y) => { const t = document.elementFromPoint(x, y); return t && all.find((c) => c === t || c.contains(t)); };
+  for (const e of all) {
+    e.scrollIntoView({ block: 'center', behavior: 'instant' });
+    await new Promise(requestAnimationFrame);
+    const r = e.getBoundingClientRect();
+    const name = e.id || e.textContent.trim().slice(0, 16);
+    if (r.top < 30 || r.bottom > innerHeight - 30) continue; // у края экрана палец дальше всё равно не попадёт
+    let up = 0, down = 0;
+    while (up < 30 && owner(r.x + r.width / 2, r.y + r.height / 2 - up - 1) === e) up++;
+    while (down < 30 && owner(r.x + r.width / 2, r.y + r.height / 2 + down + 1) === e) down++;
+    // Строки записи партии стоят вплотную, как в любом плотном списке: им хватает нормы WCAG в 24 px.
+    const need = e.closest('.moves') ? 24 : 44;
+    if (up + down + 1 < need) out.push(`${name}: ${up + down + 1} px`);
+    for (const [fx, fy] of [[0.5, 0.1], [0.5, 0.9], [0.1, 0.5], [0.9, 0.5]]) {
+      const o = owner(r.x + r.width * fx, r.y + r.height * fy);
+      if (o && o !== e) { out.push(`${name} закрыт кнопкой ${o.id || o.textContent.trim().slice(0, 16)}`); break; }
+    }
+  }
+  return out;
+});
+
+test('сенсорный экран: зоны нажатия 44 px, фокус не уходит под кнопку расстановки', async ({ page, hasTouch }) => {
+  test.skip(!hasTouch, 'только для сенсорных экранов');
+  await open(page, { moves: GAME });
+  await expect(hints(page)).toHaveCount(3);
+  await settled(page);
+  expect(await touchAreas(page), 'главный экран').toEqual([]);
+  await page.locator('#openReview').click(); // партия с доски разбирается сразу
+  await expect(page.locator('#review-report')).toBeVisible({ timeout: 60_000 });
+  expect(await touchAreas(page), 'итоги разбора').toEqual([]);
+  await page.locator('#reviewStart').click();
+  expect(await touchAreas(page), 'разбор по ходам').toEqual([]);
+  await page.locator('[data-review-close]:visible').first().click();
+  await page.locator('#edit').click();
+  expect(await touchAreas(page), 'расстановка').toEqual([]);
+  await page.evaluate(() => scrollTo(0, 0));
+  const hidden = [];
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('Tab');
+    const name = await page.evaluate(() => {
+      const e = document.activeElement;
+      const bar = document.querySelector('.row--go');
+      if (!e || e === document.body || bar.contains(e) || getComputedStyle(bar).position !== 'sticky') return null;
+      const r = (e.matches('input') ? e.parentElement : e).getBoundingClientRect();
+      const g = bar.getBoundingClientRect();
+      return r.bottom > g.top + 1 && r.top < g.bottom && r.right > g.left && r.left < g.right ? e.id || e.parentElement.textContent.trim().slice(0, 16) : null;
+    });
+    if (name) hidden.push(name);
+  }
+  expect(hidden, 'фокус под кнопкой Show best moves').toEqual([]);
 });

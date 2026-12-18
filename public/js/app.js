@@ -14,6 +14,9 @@ import { formatScore, whiteScore, whiteShare } from './uci.js';
 
 const $ = (id) => document.getElementById(id);
 const HINTS = 3;
+
+// Safari на iPhone показывает нажатое состояние кнопок (:active) только если на странице слушают касания.
+document.addEventListener('touchstart', () => {}, { passive: true });
 let following = false;
 let externalSession = null;
 let externalPlacement = null;
@@ -858,6 +861,15 @@ $('drawYes').onclick = () => finish({ title: 'Draw', note: 'By agreement', share
 $('drawNo').onclick = () => { bot.said = null; choose(null); };
 $('botHint').onclick = () => { bot.hinted = !bot.hinted; selected = null; draw(); };
 $('edit').onclick = openEditor;
+// На телефоне кнопка «Show best moves» закреплена внизу: строку, до которой дошли клавишей Tab, не оставляем под ней.
+$('editor').addEventListener('focusin', (e) => {
+  const bar = document.querySelector('#editor .row--go');
+  if (bar.contains(e.target) || getComputedStyle(bar).position !== 'sticky') return;
+  const r = (e.target.closest('label, .line') || e.target).getBoundingClientRect(), g = bar.getBoundingClientRect();
+  if (r.right <= g.left || r.left >= g.right) return; // в альбомной ориентации доска стоит сбоку от кнопки
+  const over = r.bottom - g.top + 8;
+  if (over > 0) scrollBy({ top: over, behavior: 'instant' });
+});
 $('cancel').onclick = closeEditor;
 $('erase').onclick = () => setTool('erase');
 $('setStart').onclick = () => changed({ pieces: parseBoard(START_FEN.split(' ')[0]), turn: 'w', castling: 'KQkq' });
