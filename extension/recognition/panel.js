@@ -44,10 +44,14 @@ export function connectRecognition(onPosition, onUnavailable) {
       onPosition(result, data.orientation, session, fresh, { game: isGamePage(url), ended: data.ended || null });
     } catch (error) { console.debug('[Chess recognition]', error); lastKey = ''; onUnavailable(data); }
   }
+  // Панель открыта для своей вкладки (?tab=): следит только за ней, другие вкладки её не уводят.
+  let pinned = Number(new URLSearchParams(location.search).get('tab')) || null;
+  // Chrome может заменить вкладку новой с другим номером: следим уже за ней.
+  chrome.tabs.onReplaced.addListener((added, removed) => { if (removed === pinned) { pinned = added; refresh(); } });
   async function refresh() {
     const token = ++generation;
     try {
-      const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
+      const [tab] = pinned ? [await chrome.tabs.get(pinned).catch(() => null)] : await chrome.tabs.query({active:true,currentWindow:true});
       if (token !== generation) return;
       const nextUrl = tab?.url || '';
       if (tabId !== tab?.id || url !== nextUrl) { const moved = tabId === tab?.id; tabId = tab?.id; url = nextUrl; if (moved) lose(); else reset(); }
