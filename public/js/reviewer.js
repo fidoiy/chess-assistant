@@ -6,7 +6,7 @@ import { loadGame, readInput } from './import.js';
 import { drawMoveList, sanHtml } from './movelist.js';
 import { parseBoard } from './position.js';
 import { ratingIcon, RATINGS } from './rating.js';
-import { REPORT, Review } from './review.js';
+import { PHASES, REPORT, Review } from './review.js';
 import { lament, salute, stopSalute } from './salute.js';
 import { playSound, soundOf } from './sound.js';
 
@@ -15,7 +15,7 @@ const VIEWS = ['load', 'wait', 'report', 'steps'];
 const LINES = 2; // второй вариант нужен, чтобы узнать единственный сильный ход
 export const LIMIT = { nodes: 100_000, movetime: 5000 }; // по узлам, а не по времени: оценки одинаковы на любом устройстве; больше узлов почти не уточняют, а телефон ждёт
 const TICKING = { every: 140, volume: 0.45 }; // звуки во время анализа: не чаще, мс, и тише обычных ходов
-const DOTS = ['brilliant', 'great', 'mistake', 'miss', 'missedWin', 'blunder'];
+const DOTS = ['brilliant', 'great', 'tricky', 'mistake', 'miss', 'missedWin', 'blunder'];
 const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.5l3.7 3.7 7.3-8"/></svg>';
 const BACK = 'M14.5 6l-6 6 6 6';
 const CLEAR = 'M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17ZM9 9l6 6M15 9l-6 6'; // крестик в круге: очистить поле
@@ -357,5 +357,18 @@ export class Reviewer {
       const cell = (v) => `<td${v ? '' : ' class="none"'}>${v}</td>`;
       return `<tr>${cell(counts[r].w)}<th scope="row" colspan="2"><span>${badge(r)}<b data-widest="${widest}">${RATINGS[r].label}</b></span></th>${cell(counts[r].b)}</tr>`;
     }).join('');
+    // Примерный рейтинг партии и оценка её частей, как в Advanced Stats на chess.com.
+    const rating = review.gameRating(), phases = review.phases();
+    // Значок и рейтинг части: у белых значок с краю, у чёрных — тоже с краю, цифры ближе к названию.
+    // Название оценки скрыто глазами, но его читает экранный диктор: значок сам по себе ему не виден.
+    const grade = (p, side) => {
+      if (!p) return '<td class="none">–</td>';
+      const name = `<i class="vh">${RATINGS[p.grade].label}, rating </i>`;
+      return `<td class="grade" title="${RATINGS[p.grade].label}"><span>${side === 'w' ? badge(p.grade) + name + p.rating : name + p.rating + badge(p.grade)}</span></td>`;
+    };
+    const NAMES = { opening: 'Opening', tactics: 'Tactics', strategy: 'Strategy', endgame: 'Endgame' };
+    $('stats').innerHTML = `<tr class="elo" title="Estimated from accuracy"><td>${rating.w ?? '–'}</td><th scope="row" colspan="2">Game Rating</th><td>${rating.b ?? '–'}</td></tr>`
+      + `<tr class="stats__head"><th scope="colgroup" colspan="4">Advanced Stats</th></tr>`
+      + PHASES.map((p) => `<tr>${grade(phases[p].w, 'w')}<th scope="row" colspan="2">${NAMES[p]}</th>${grade(phases[p].b, 'b')}</tr>`).join('');
   }
 }

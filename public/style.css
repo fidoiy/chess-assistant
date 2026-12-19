@@ -435,6 +435,14 @@ progress::-moz-progress-bar { background: var(--m1); }
 .report th b { font-weight: 400; }
 .report th b::after { content: attr(data-widest); display: block; height: 0; overflow: hidden; visibility: hidden; white-space: pre; }
 .report em { display: block; width: 18px; height: 18px; border-radius: 50%; }
+/* Рейтинг партии и оценка её частей: отделены линией, как точность сверху */
+#stats .elo > * { padding-top: 12px; border-top: 1px solid var(--line); vertical-align: baseline; }
+#stats .elo td { font-size: 16px; }
+#stats .stats__head th { padding: 16px 0 4px; font-weight: 600; }
+#stats td.none:first-child { padding-left: 26px; } /* прочерк под цифрами частей партии: значок 18 px и зазор 8 px */
+#stats td.none:last-child { padding-right: 26px; }
+.report td.grade span { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; }
+.report .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* только для экранного диктора */
 
 /* Бот: вид партии, под ним слова тренера. */
 #botCoach { min-height: 64px; margin-top: 8px; }

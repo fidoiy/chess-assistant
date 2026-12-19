@@ -235,3 +235,22 @@ test('блестящий ход: жертва другой фигуры, но н
   assert.notEqual(rate(0.4, 0.2), 'brilliant'); // после хода игрок хуже
   assert.notEqual(rate(0.99, 0.96), 'brilliant'); // победа и так обеспечена
 });
+
+test('хитрый ход: новая угроза или жертва, хотя движок предпочёл тихий ход', async () => {
+  const { rateMove, setsProblem, RATINGS } = await import('../public/js/rating.js');
+  const fen = '4k3/8/r3r3/8/8/3N4/8/7K w - - 0 1';
+  assert.equal(setsProblem(fen, 'd3c5'), true); // конь бьёт сразу две ладьи
+  assert.equal(setsProblem(fen, 'h1g1'), false);
+  assert.equal(setsProblem('r3k3/8/8/8/8/8/4B3/4K3 w - - 0 1', 'e2f3'), false); // нападение на одну ладью — обычный ход
+  const rate = (uci, loss) => rateMove({ fen, uci, color: 'w', before: { share: 0.7, lines: [{ uci: 'h1g1', share: 0.7 }, { uci, share: 0.7 - loss }] } });
+  assert.equal(rate('d3c5', 0.04), 'tricky');
+  assert.equal(rate('d3c5', 0.09), 'tricky'); // и неточность может быть хитрой
+  assert.equal(rate('d3c5', 0.15), 'mistake'); // слишком дорого
+  assert.equal(rate('d3f4', 0.04), 'good'); // ничем не грозит
+  assert.equal(RATINGS.tricky.label, 'Tricky');
+  // Ладья уходит из-под удара — это бегство, а не хитрость, даже если открывает угрозу.
+  const fled = 'r1b1kbnr/pppp1Npp/8/8/2BnP3/8/PPPP1PqP/RNBQK2R w KQkq - 0 6';
+  assert.equal(rateMove({ fen: fled, uci: 'h1f1', color: 'w', before: { share: 0.3, lines: [{ uci: 'd2d3', share: 0.3 }, { uci: 'h1f1', share: 0.26 }] } }), 'good');
+  // Лучший ход и сам грозит — тогда хитрости нет.
+  assert.equal(rateMove({ fen, uci: 'd3c5', color: 'w', before: { share: 0.7, lines: [{ uci: 'd3c5', share: 0.7 }, { uci: 'h1g1', share: 0.6 }] } }), 'best');
+});

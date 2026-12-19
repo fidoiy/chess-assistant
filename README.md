@@ -25,6 +25,8 @@
 
 Paste a Lichess link, PGN, FEN or a list of moves. From Chess.com, paste the PGN.
 
+The report rates every move, from Brilliant and Tricky to Blunder, and shows each side's accuracy, an estimated game rating and grades for the opening, tactics, strategy and endgame.
+
 <br>
 
 <sub>Built with [Stockfish.js](https://github.com/nmrugg/stockfish.js), [chess.js](https://github.com/jhlywa/chess.js), Inter Tight and sounds by [Kenney](https://www.kenney.nl). All rights reserved, see [LICENSE](LICENSE).</sub>

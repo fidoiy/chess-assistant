@@ -24,6 +24,7 @@ export const RATINGS = {
   good: { icon: draw('M6.8 12.6l3.6 3.6 7-7.6'), label: 'Good', color: '#74905f' },
   book: { icon: fill('M11.2 8.2C9.6 7 7.4 6.6 5.2 6.7v9.8c2.2-.1 4.4.3 6 1.5z') + fill('M12.8 8.2c1.6-1.2 3.8-1.6 6-1.5v9.8c-2.2-.1-4.4.3-6 1.5z'), label: 'Book', color: '#cf9d76' },
   forced: { icon: fill('M5.6 10.3h6.2V6.8l6.6 5.2-6.6 5.2v-3.5H5.6z'), label: 'Forced', color: '#92aa87' },
+  tricky: { icon: bang(8) + ask(15.4), label: 'Tricky', color: '#9a6fd8' },
   inaccuracy: { icon: ask(8.6) + bang(16), label: 'Inaccuracy', color: '#f0bd2c' },
   miss: { icon: draw('M7.6 7.6l8.8 8.8M16.4 7.6l-8.8 8.8', 3.4), label: 'Miss', color: '#f8705f' },
   missedWin: { icon: draw('M7 12h10', 3.4), label: 'Missed win', color: '#d4a51a' },
@@ -118,6 +119,62 @@ function findHanging(fen, uci) {
   });
 }
 
+/** Та же позиция, но снова ходит тот, кто только что сходил: так видно, чем он грозит. null — так нельзя (он дал шах). */
+function again(c) {
+  if (c.inCheck()) return null;
+  const f = c.fen().split(' ');
+  f[1] = f[1] === 'w' ? 'b' : 'w';
+  f[3] = '-';
+  try { return new Chess(f.join(' ')); } catch { return null; }
+}
+/** Чем грозит сторона, если бы ходила снова: мат одним ходом и сколько фигур можно выгодно взять. */
+function threat(c) {
+  const g = again(c);
+  return g ? threatNow(g) : { mate: false, targets: 0 };
+}
+const tricks = new Map();
+/** Ход жертвует фигуру или создаёт тактическую угрозу, которой до него не было: мат одним ходом или двойной удар.
+    Нападение на одну фигуру — обычный ход: она просто уйдёт. */
+export function setsProblem(fen, uci) {
+  const key = `${fen}|${uci}`;
+  if (!tricks.has(key)) {
+    if (tricks.size > 2000) tricks.clear();
+    tricks.set(key, findProblem(fen, uci));
+  }
+  return tricks.get(key);
+}
+function findProblem(fen, uci) {
+  if (isSacrifice(fen, uci)) return true;
+  const c = new Chess(fen);
+  // Чем игрок грозил и до хода: такая угроза не новая. Под шахом грозить нечем.
+  const before = c.inCheck() ? { mate: false, targets: 0 } : threatNow(c);
+  c.move(splitUci(uci));
+  const now = threat(c);
+  return (now.mate && !before.mate) || (now.targets >= 2 && now.targets > before.targets);
+}
+/** Угроза стороны, чей сейчас ход, без хода: мат одним ходом или выигрыш материала. */
+function threatNow(c) {
+  const moves = c.moves({ verbose: true });
+  const mate = moves.some((m) => { c.move(m); const end = c.isCheckmate(); c.undo(); return end; });
+  // Фигуры, взятие которых выгодно хотя бы на две пешки, даже если соперник отобьёт.
+  const won = new Set(moves.filter((m) => m.captured && m.captured !== 'p').filter((m) => {
+    c.move(m);
+    const back = c.moves({ verbose: true }).some((x) => x.to === m.to) ? VALUE[m.piece] : 0;
+    c.undo();
+    return VALUE[m.captured] - back >= 2;
+  }).map((m) => m.to));
+  return { mate, targets: won.size };
+}
+/** Отступление: фигура уходит назад или из-под боя, ничего не взяв. */
+function retreats(fen, uci) {
+  const c = new Chess(fen);
+  const from = uci.slice(0, 2);
+  const fled = c.isAttacked(from, c.turn() === 'w' ? 'b' : 'w');
+  const m = c.move(splitUci(uci));
+  if (m.captured || m.piece === 'p') return false;
+  return fled || (m.color === 'w' ? m.to[1] < m.from[1] : m.to[1] > m.from[1]);
+}
+
 /** Блестящий ход: после него шансы игрока не ниже sure, а без него победа ещё не обеспечена — у второго варианта меньше open. */
 const BRILLIANT = { sure: 0.45, open: 0.95 };
 
@@ -143,6 +200,9 @@ export function rateMove({ fen, uci, color, before, after, prior = null, recaptu
   }
   if (top || loss <= 0) return 'best';
   if (loss <= 0.02) return 'excellent';
+  // Хитрый ход: не лучший (хороший или неточный), но ставит соперника перед задачей — жертва или новая угроза,
+  // а лучший ход движка ничем таким не грозит. Размены и отступления не в счёт.
+  if (loss <= 0.1 && !recapture && !retreats(fen, uci) && setsProblem(fen, uci) && !setsProblem(fen, before.lines[0].uci)) return 'tricky';
   if (loss <= 0.05) return 'good';
   if (loss <= 0.1) return 'inaccuracy';
   // Шанс упущен, но позиция ещё не хуже: это не зевок, а пропущенная возможность.

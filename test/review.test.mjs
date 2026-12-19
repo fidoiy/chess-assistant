@@ -84,6 +84,14 @@ test('разбор: зевок под мат, счёт ходов и поясн�
   assert.equal(r.comment(4).text, 'Checkmate. Black wins.');
   assert.equal(r.scoreText(4), '0–1');
   assert.equal(r.headline(), 'Checkmate. Black wins. The biggest swing was 2. g4.');
+  // Части партии: все ходы — в дебюте; у белых зевок, у чёрных всё точно. Эндшпиля не было.
+  const phases = r.phases();
+  assert.equal(phases.opening.b.grade, 'best');
+  assert.ok(['inaccuracy', 'mistake', 'blunder'].includes(phases.opening.w.grade), phases.opening.w.grade);
+  assert.ok(phases.opening.w.rating < phases.opening.b.rating);
+  assert.deepEqual(phases.endgame, { w: null, b: null });
+  const elo = r.gameRating();
+  assert.ok(elo.w < elo.b && elo.w % 50 === 0, JSON.stringify(elo));
 });
 
 test('разбор: оценка хода и проценты в пояснении из одного подсчёта', () => {

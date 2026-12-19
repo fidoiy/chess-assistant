@@ -16,6 +16,7 @@ export const LEVELS = {
 const FAULTS = ['inaccuracy', 'mistake', 'miss', 'missedWin', 'blunder'];
 const PRAISE = {
   brilliant: 'It gives up material, and it works.',
+  tricky: 'It sets a problem for the opponent.',
   great: 'Every other move was clearly weaker.',
   best: 'Nothing was stronger here.',
   book: 'A known opening move.',
