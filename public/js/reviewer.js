@@ -369,7 +369,7 @@ export class Reviewer {
       return `<td class="grade" title="${RATINGS[p.grade].label}"><span>${side === 'w' ? badge(p.grade) + name + p.rating : name + p.rating + badge(p.grade)}</span></td>`;
     };
     const NAMES = { opening: 'Opening', tactics: 'Tactics', strategy: 'Strategy', endgame: 'Endgame' };
-    $('stats').innerHTML = `<tr class="elo" title="How well this game was played, estimated from accuracy — not the player's rating"><td>${rating.w ?? '–'}</td><th scope="row" colspan="2">Game Rating</th><td>${rating.b ?? '–'}</td></tr>`
+    $('stats').innerHTML = `<tr class="elo" title="How well this game was played, estimated from accuracy — not the player’s rating"><td>${rating.w ?? '–'}</td><th scope="row" colspan="2">Game rating</th><td>${rating.b ?? '–'}</td></tr>`
       + `<tr class="stats__head"><th scope="colgroup" colspan="4">Advanced Stats</th></tr>`
       + PHASES.map((p) => `<tr>${grade(phases[p].w, 'w')}<th scope="row" colspan="2">${NAMES[p]}</th>${grade(phases[p].b, 'b')}</tr>`).join('');
   }

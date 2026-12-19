@@ -36,7 +36,7 @@ On the site, press **Practice**, pick everything in one form and press **Start**
 Paste a Lichess link, PGN, FEN or a list of moves. From Chess.com, paste the PGN. Every move gets a rating, from Brilliant to Blunder, and the summary shows each side's accuracy, Game Rating and Advanced Stats.
 
 - **Tricky**: not the engine's best move, but it sets a real problem for the opponent, such as a mate threat, a double attack or a trap. It is not given when the obvious capture solves the problem, or when the game is already decided.
-- **Game Rating**: how well this game was played, estimated from accuracy. It is not the player's rating.
+- **Game rating**: how well this game was played, estimated from accuracy. It is not the player’s rating.
 - **Advanced Stats**: a grade and rating for the opening, tactics, strategy and endgame.
 
 <br>

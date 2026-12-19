@@ -289,7 +289,7 @@ button.hint > * { transition: transform .15s var(--ease); }
 .clock { --rr: 12px; position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; height: 52px; padding: 0 14px 0 12px; border-radius: var(--rr); background: var(--soft); color: var(--fg-64); transition: background .2s, color .2s; }
 .clock img { flex: none; width: 26px; height: 26px; margin: 0 -4px; } /* у фигуры поля по бокам */
 .clock span { font-size: 14px; line-height: 20px; font-weight: 500; }
-.clock b { margin-left: auto; font-size: 22px; line-height: 1; font-weight: 600; letter-spacing: -.02em; color: var(--fg); transition: color .2s; }
+.clock b { margin-left: auto; font-size: 22px; line-height: 1; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--fg); transition: color .2s; } /* цифры одной ширины: время не прыгает каждую секунду */
 .clock.on { background: var(--fg); color: var(--on-fg); }
 .clock.on b { color: var(--on-fg); }
 .clock.low.on { background: var(--danger); color: var(--on-danger); }
