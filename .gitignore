@@ -8,3 +8,5 @@ dist/
 backup/
 # Запуск на своём компьютере: не публиковать
 start*.bat
+# Личное согласие на хук Impeccable: у каждого своё
+.impeccable/config.local.json
