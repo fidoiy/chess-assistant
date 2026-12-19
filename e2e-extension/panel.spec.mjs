@@ -322,6 +322,29 @@ const redraw = (tab, moves) => tab.evaluate((html) => {
 }, liveBoard(moves));
 const MATE = [['f2f3', 'f3'], ['e7e5', 'e5'], ['g2g4', 'g4'], ['d8h4', 'Qh4#']];
 
+// Подсказки под уровень: соперник +100…250, без его рейтинга — свой +100…250, без рейтингов — в полную силу.
+test('уровень подсказок по рейтингу на странице', async ({ context, page }) => {
+  const players = '<div class="board-layout-top"><span class="user-tagline-rating">(1200)</span></div>'
+    + '<div class="board-layout-bottom"><span class="user-tagline-rating">(1000)</span></div>';
+  await context.route('https://www.chess.com/**', (r) => r.fulfill({ contentType: 'text/html', body: liveBoard(MATE.slice(0, 2)) + players }));
+  const tab = await context.newPage();
+  await tab.goto('https://www.chess.com/game/live/1');
+  await tab.bringToFront();
+  await expect(page.locator('#tagText')).toContainText('Hints 1300–1450');
+  for (const width of [280, 360]) { // подпись уровня помещается в узкой панели
+    await page.setViewportSize({ width, height: 860 });
+    expect(await page.locator('#tagText').evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().right <= innerWidth), `ширина ${width}`).toBe(true);
+  }
+  const count = await hints(page).count();
+  expect(count).toBeGreaterThanOrEqual(1);
+  expect(count).toBeLessThanOrEqual(3);
+  await tab.evaluate(() => document.querySelector('.board-layout-top').remove()); // рейтинга соперника нет — по своему
+  await expect(page.locator('#tagText')).toContainText('Hints 1100–1250');
+  await tab.evaluate(() => document.querySelector('.board-layout-bottom').remove()); // рейтингов нет — в полную силу
+  await expect(page.locator('#tagText')).toHaveText(/^Depth \d+$/);
+  await expect(hints(page)).toHaveCount(3);
+});
+
 test('новая партия на странице сама закрывает разбор, ходы прежней — нет', async ({ context, page }) => {
   await context.route('https://www.chess.com/**', (r) => r.fulfill({ contentType: 'text/html', body: liveBoard(r.request().url().endsWith('/1') ? MATE.slice(0, 3) : []) }));
   const tab = await context.newPage();

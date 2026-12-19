@@ -32,7 +32,7 @@ export function connectRecognition(onPosition, onUnavailable) {
         const same = result.line ? line.length > 0 && line.every((m, i) => m === result.line[i]) : result.fen === previous && !result.moves;
         if (!same) { previous = null; line = []; session++; result = reconcile(null, data.pieces, data.history, data.fen, data.ply); }
       }
-      const key = JSON.stringify([result.fen || result.field, data.orientation, result.moves, result.line, data.ended]);
+      const key = JSON.stringify([result.fen || result.field, data.orientation, result.moves, result.line, data.ended, data.ratings]);
       if (key === lastKey) return;
       lastKey = key;
       if (!result.fen) { onUnavailable(data); return; }
@@ -41,7 +41,7 @@ export function connectRecognition(onPosition, onUnavailable) {
       const now = { session, total: Math.max(data.history?.length || 0, result.moves?.length || 0) };
       const fresh = isNewGame({ url, start: result.start, ...now }, seen);
       seen = now;
-      onPosition(result, data.orientation, session, fresh, { game: isGamePage(url), ended: data.ended || null });
+      onPosition(result, data.orientation, session, fresh, { game: isGamePage(url), ended: data.ended || null, ratings: data.ratings || null });
     } catch (error) { console.debug('[Chess recognition]', error); lastKey = ''; onUnavailable(data); }
   }
   // Панель открыта для своей вкладки (?tab=): следит только за ней, другие вкладки её не уводят.

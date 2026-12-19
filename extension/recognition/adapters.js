@@ -84,5 +84,17 @@
   const loser=(text.match(/\b(white|black) (?:resigned|left the game|ran out of time|abandoned)/i)?.[1]||'')[0]?.toLowerCase()||null;
   return {result,reason,loser};
  }
- globalThis.ChessRecognition={mode,readEnd,allowed:()=>!!mode(),read,site:board=>board.matches('cg-board')?'lichess':'chesscom',find:()=>[...document.querySelectorAll('cg-board,wc-chess-board,chess-board')].find(b=>b.getBoundingClientRect().width>=80&&b.getBoundingClientRect().height>=80)||null};
+ // Рейтинги игроков у имён: сверху доски — соперник, снизу — тот, к кому доска повёрнута.
+ const PLAYERS={chesscom:{top:'#board-layout-player-top,.board-layout-top,.player-top',bottom:'#board-layout-player-bottom,.board-layout-bottom,.player-bottom'},lichess:{top:'.ruser-top',bottom:'.ruser-bottom'}};
+ function readRating(selector){
+  for(const box of document.querySelectorAll(selector)){
+   for(const el of box.querySelectorAll('rating,[class*="rating"]')){
+    const m=el.textContent.trim().match(/^\(?(\d{3,4})\??\)?$/);
+    if(m&&shown(el))return Number(m[1]);
+   }
+  }
+  return null;
+ }
+ function readRatings(site){const p=PLAYERS[site];return {opponent:readRating(p.top),mine:readRating(p.bottom)};}
+ globalThis.ChessRecognition={mode,readEnd,readRatings,allowed:()=>!!mode(),read,site:board=>board.matches('cg-board')?'lichess':'chesscom',find:()=>[...document.querySelectorAll('cg-board,wc-chess-board,chess-board')].find(b=>b.getBoundingClientRect().width>=80&&b.getBoundingClientRect().height>=80)||null};
 })();
