@@ -63,10 +63,10 @@ test('первый запуск: до согласия ничего не раб�
 test('отказ закрывает боковую панель, в следующий раз вопрос снова', async ({ fresh }) => {
   // Настоящая боковая панель: открыть её можно только по нажатию — так же, как это делает значок (background.js).
   await fresh.evaluate(async () => {
-    const { id, windowId } = await chrome.tabs.getCurrent();
+    const { id } = await chrome.tabs.getCurrent();
     addEventListener('click', () => {
-      chrome.sidePanel.setOptions({ path: `index.html?tab=${id}`, enabled: true });
-      chrome.sidePanel.open({ windowId });
+      chrome.sidePanel.setOptions({ tabId: id, path: `index.html?tab=${id}`, enabled: true });
+      chrome.sidePanel.open({ tabId: id });
     });
   });
   const panels = () => fresh.evaluate(async () => (await chrome.runtime.getContexts({ contextTypes: ['SIDE_PANEL'] })).length);
@@ -83,23 +83,35 @@ test('отказ закрывает боковую панель, в следую
   }
 });
 
-test('панель остаётся в окне при переходе на другую вкладку и сайт', async ({ context, fresh }) => {
+test('панель остаётся в своей вкладке на любом сайте, на других вкладках её нет', async ({ context, fresh }) => {
   await fresh.evaluate(async () => {
-    const { id, windowId } = await chrome.tabs.getCurrent();
+    const { id } = await chrome.tabs.getCurrent();
     addEventListener('click', () => {
-      chrome.sidePanel.setOptions({ path: `index.html?tab=${id}`, enabled: true });
-      chrome.sidePanel.open({ windowId });
+      chrome.sidePanel.setOptions({ tabId: id, path: `index.html?tab=${id}`, enabled: true });
+      chrome.sidePanel.open({ tabId: id });
     });
   });
-  const panels = () => fresh.evaluate(async () => (await chrome.runtime.getContexts({ contextTypes: ['SIDE_PANEL'] })).length);
+  const id = await fresh.evaluate(async () => (await chrome.tabs.getCurrent()).id);
+  const worker = context.serviceWorkers()[0];
+  const panels = async () => (await worker.evaluate(() => chrome.runtime.getContexts({ contextTypes: ['SIDE_PANEL'] }))).map((c) => new URL(c.documentUrl).search);
+  // Включена ли панель на вкладке: на своей — да, на чужой — нет.
+  const enabled = (tabId) => worker.evaluate(async (t) => (await chrome.sidePanel.getOptions({ tabId: t })).enabled, tabId);
   await fresh.locator('.risk h1').click();
-  await expect.poll(panels).toBe(1);
-  await context.route('https://example.com/**', (r) => r.fulfill({ body: '<title>other site</title>', contentType: 'text/html' }));
+  await expect.poll(panels).toEqual([`?tab=${id}`]);
+  await context.route('https://*.example/**', (r) => r.fulfill({ body: '<title>site</title>', contentType: 'text/html' }));
+  await fresh.goto('https://video.example/'); // в той же вкладке — другой сайт
+  await fresh.waitForTimeout(500);
+  expect(await panels()).toEqual([`?tab=${id}`]);
+  expect(await enabled(id)).toBe(true);
   const other = await context.newPage();
-  await other.goto('https://example.com/');
+  await other.goto('https://news.example/');
   await other.bringToFront();
   await other.waitForTimeout(500);
-  expect(await panels()).toBe(1);
+  expect(await panels()).toEqual([`?tab=${id}`]); // второй, общей панели не появилось
+  // На чужих вкладках панели нет.
+  const others = await worker.evaluate(async (own) => (await chrome.tabs.query({})).map((t) => t.id).filter((t) => t !== own), id);
+  expect(others.length).toBeGreaterThan(0);
+  for (const t of others) expect(await enabled(t)).not.toBe(true);
 });
 
 /** Сайт сообщает версию: подменяем ответ, как будто вышла другая. */
@@ -145,13 +157,12 @@ test('версия та же или сайт ответил не то: плаш�
   await expect(page.locator('.update')).toHaveCount(0);
 });
 
-test('значок открывает панель на всё окно: она не пропадает на других вкладках и сайтах', async ({ context, page }) => {
+test('значок открывает панель для своей вкладки, общей панели нет', async ({ context, page }) => {
   await expect(hints(page)).toHaveCount(3);
   const worker = context.serviceWorkers()[0];
-  // Панель открывает обработчик нажатия на значок, а не сам Chrome: он запоминает вкладку (?tab=).
+  // Панель открывает обработчик нажатия на значок, а не сам Chrome: так она привязана к вкладке.
   await expect.poll(() => worker.evaluate(() => chrome.sidePanel.getPanelBehavior())).toEqual({ openPanelOnActionClick: false });
-  // Панель общая для окна, а не для одной вкладки: других вкладок она не теряет.
-  expect((await worker.evaluate(() => chrome.sidePanel.getOptions({}))).enabled).not.toBe(false);
+  await expect.poll(async () => (await worker.evaluate(() => chrome.sidePanel.getOptions({}))).enabled).toBe(false);
   expect(await worker.evaluate(() => chrome.action.onClicked.hasListeners())).toBe(true);
 });
 

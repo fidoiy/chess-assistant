@@ -21,7 +21,7 @@
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and choose that folder.
 
-Click the Chess Assistant icon (or press Alt+Shift+C) to open the side panel. It stays open in that window when you switch tabs or sites.
+Click the Chess Assistant icon (or press Alt+Shift+C) to open the side panel. It stays with that tab on any site you open in it, and other tabs don't show it.
 
 ## Update the extension
 
