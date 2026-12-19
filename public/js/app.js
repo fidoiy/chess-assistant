@@ -9,6 +9,7 @@ import { drawMoveList, sanHtml } from './movelist.js';
 import { quickRating, ratingIcon, RATINGS, rateMove } from './rating.js';
 import { LIMIT, Reviewer } from './reviewer.js';
 import { buildFen, castlingPossible, checkFen, cleanCastling, parseBoard, START_FEN } from './position.js';
+import { hintBand, pickHints } from './level.js';
 import { lament, salute, stopSalute } from './salute.js';
 import { playSound, soundOf } from './sound.js';
 import { formatScore, whiteScore, whiteShare } from './uci.js';
@@ -22,6 +23,11 @@ let following = false;
 /** Итог партии со страницы { result, reason, loser, key }: key — ходы, после которых сайт его объявил. */
 let pageEnd = null;
 let pagePlaying = false; // на странице идёт партия: разбор — когда она кончится
+let pageRating = null; // рейтинг соперника со страницы, а если его нет — свой: по нему уровень подсказок
+/** Уровень подсказок [от, до] в расширении, когда страница показала рейтинг; null — подсказки в полную силу. */
+const band = () => (inExtension && following ? hintBand(pageRating) : null);
+/** Сколько ходов считает движок: под уровень нужен выбор шире трёх лучших. */
+const PICK_FROM = 8;
 let externalSession = null;
 let externalPlacement = null;
 let manualState = null;
@@ -222,7 +228,7 @@ function think() {
 
   // С ботом не заставляем ждать, а единственный ход и обдумывать незачем.
   const time = game.legalCount === 1 ? 500 : bot ? 1000 : movetime;
-  const key = `${time}|${game.start}|${game.uciMoves.join(' ')}`;
+  const key = `${time}|${band()}|${game.start}|${game.uciMoves.join(' ')}`;
   if (cache.has(key)) {
     engine.cancel(); lines = cache.get(key);
     const rated = lines.map(l => ({uci:l.uci, share:whiteShare(l.score)}));
@@ -247,7 +253,7 @@ function think() {
   engine.analyze({
     fen: game.start,
     moves: game.uciMoves,
-    count: Math.min(HINTS, game.legalCount),
+    count: Math.min(band() ? PICK_FROM : HINTS, game.legalCount),
     movetime: time,
     onProgress: (depth) => {
       if (current()) setTag(`Depth ${depth}…`);
@@ -698,7 +704,9 @@ function drawHints(quiet = false) {
   const state = status();
   const notes = state.note ? [state.note] : [];
   const box = $('hints');
-  const visible = canHint() ? lines : null;
+  const level = band();
+  // Под уровень — три хода, которые сыграл бы игрок этого уровня; иначе — три лучших хода движка.
+  const visible = !canHint() || !lines ? null : level ? pickHints(lines, game.turn, level, `${game.fen}|${level}`) : lines.slice(0, HINTS);
   // Уточнились только оценки — ходы не появляются заново.
   const same = (a, b) => a === b || (!!a && !!b && a.length === b.length && a.every((l, i) => l.uci === b[i].uci));
   const changed = !same(visible, shown);
@@ -715,7 +723,7 @@ function drawHints(quiet = false) {
     $('tagText').textContent = 'Game over';
     setEval(overShare(state), state.note);
   } else if (lines?.length) {
-    setTag(`Depth ${lines[0].depth}`);
+    setTag(`Depth ${lines[0].depth}${level ? ` · Hints ${level[0]}–${level[1]}` : ''}`);
     if (inPlace) visible.forEach((l, i) => cards[i].update(l));
     else if (visible) visible.forEach((l, i) => box.append(hintCard(l, i)));
     if (visible && lines.length < HINTS) {
@@ -1123,6 +1131,8 @@ function applyPosition(result, orientation, session, info) {
   setExternalSide(orientation);
   rememberGame(result, session);
   readPageEnd(result, info);
+  const ratings = info?.ratings;
+  pageRating = ratings?.opponent || ratings?.mine || null;
   previous = null;
   played = advanced ? game.last : null;
   if (advanced) moveSound();
@@ -1134,7 +1144,7 @@ function applyUnavailable(data) {
     beginFollowing(); externalPlacement = data; setExternalSide(data.orientation);
     ++analysisEpoch; engine.cancel(); lines = null; selected = null; draw();
   } else if (following) {
-    ++analysisEpoch; engine.cancel(); following = false; externalPlacement = null; externalSession = null; pageEnd = null; pagePlaying = false;
+    ++analysisEpoch; engine.cancel(); following = false; externalPlacement = null; externalSession = null; pageEnd = null; pagePlaying = false; pageRating = null;
     followed = null; // со страницы ушли из партии: её разбор не предлагаем
     if (manualState) { ({game,side,previous} = manualState); manualState = null; }
     setExternalSide(side); selected = null; played = null; think(); draw();
