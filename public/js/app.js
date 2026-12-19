@@ -1,5 +1,6 @@
 import { Board, calm, pieceName, pieceUrl, slideTime } from './board.js';
 import { readBook } from './book.js';
+import { canMate, Clock, CONTROLS, formatClock, LOW } from './clock.js';
 import { botWish, coach, judgeDraw, LEVELS } from './bot.js';
 import { Engine, EnginePool } from './engine.js';
 import { Game, lineToSan } from './game.js';
@@ -52,7 +53,14 @@ function loadBot() {
   let parked = null;
   try { if (s.parked) parked = new Game(s.parked.start, s.parked.moves, s.parked.cursor); } catch { /* повреждённые данные */ }
   const end = typeof s.end?.title === 'string' ? { title: s.end.title, note: String(s.end.note), share: Number(s.end.share) } : null;
-  return { ...botTaste(s), hinted: false, parked, ...freshTalk(), end };
+  if (end && ['w', 'b'].includes(s.end.flag)) end.flag = s.end.flag;
+  const taste = botTaste(s);
+  return { ...taste, hinted: false, parked, ...freshTalk(), end, ...timer(s.control, s.clock) };
+}
+/** Часы партии: control — ключ CONTROLS, иначе часов нет; clockDone — партия кончилась, часы больше не пойдут. */
+function timer(control, saved = null) {
+  const on = typeof control === 'string' && Object.hasOwn(CONTROLS, control);
+  return { control: on ? control : null, clock: on ? new Clock(control, saved) : null, clockDone: on && !!saved?.done, lowWarned: false };
 }
 /** Разговор с ботом в одной партии: end — итог без мата (сдача, ничья), said — реплика, scores — оценки бота,
     asked и offered — на каком полуходе о ничьей просил игрок и предлагал бот. */
@@ -152,7 +160,10 @@ async function tryMove(from, to, dropped) {
 }
 
 function play(uci, dropped) {
-  if (asking || following || bot?.end || !game.play(uci)) return;
+  if (asking || following || bot?.end) return;
+  if (ticking() && bot.clock.flag(performance.now())) { tickClock(); return; } // время вышло раньше хода
+  if (!game.play(uci)) return;
+  if (bot?.clock && !bot.clockDone) { bot.clock.press(performance.now()); saveBot(); }
   previous = null;
   played = game.last;
   moveSound(dropped);
@@ -175,7 +186,7 @@ function moveSound(dropped) {
 function jump(to) {
   // С ботом останавливаемся там, где ходит игрок: иначе бот сразу пойдёт сам.
   const n = bot && to >= 0 && to < game.moves.length && turnAt(to) !== side ? to + 1 : to;
-  if (following || edit || asking || n === game.cursor || n < 0 || n > game.moves.length) return;
+  if (following || edit || asking || ticking() || n === game.cursor || n < 0 || n > game.moves.length) return;
   const forward = n === game.cursor + 1;
   game.goTo(n);
   if (bot) bot.scores = []; // оценки были для другого продолжения
@@ -268,30 +279,127 @@ function stepTo(dir) {
 }
 
 function saveBot() {
-  store.set('bot', { on: bot.on !== false, learn: bot.learn, level: bot.level, parked: bot.parked?.serialize(), end: bot.end });
+  const clock = bot.clock && { ...bot.clock.snapshot(performance.now()), done: bot.clockDone };
+  store.set('bot', { on: bot.on !== false, learn: bot.learn, level: bot.level, parked: bot.parked?.serialize(), end: bot.end, control: bot.control, clock });
 }
 
-/** Выбор идёт на месте нижних кнопок: сначала режим (botModes), потом уровень (botLevels), потом сторона (botSides) —
-    она начинает партию. До конца партии уровень и сторона не меняются; New game снова спросит сторону. null — выбора нет. */
+/* ---------- Часы ---------- */
+/** Часы идут, пока партия не кончилась; перематывать ходы в это время нельзя. */
+const ticking = () => !!bot?.clock && !bot.clockDone && !status().over;
+/** Новые часы для новой партии: первой ходит та сторона, что и на доске. */
+function resetClock(control = bot.control) {
+  Object.assign(bot, timer(control));
+  if (bot.clock) bot.clock.turn = game.turn;
+}
+let ticker = null;
+/** Пустить время того, чей ход. Стоят до первого хода и пока бот думает о ничьей; в другой вкладке идут дальше. */
+function syncClock() {
+  const c = bot?.clock;
+  if (c) {
+    const now = performance.now();
+    if (!bot.clockDone && status().over) { c.stop(now); bot.clockDone = true; saveBot(); }
+    if (ticking() && game.moves.length && !bot.pondering) c.run(game.turn, now);
+    else c.stop(now);
+  }
+  const live = !!c?.running;
+  if (live !== !!ticker) { clearInterval(ticker); ticker = live ? setInterval(tickClock, 100) : null; }
+  drawClock();
+}
+function tickClock() {
+  const now = performance.now();
+  const loser = ticking() && bot.clock.flag(now);
+  if (loser) { timeUp(loser); return; }
+  // Своё время на исходе — один раз за партию тихий сигнал
+  if (!bot.lowWarned && bot.clock.running && bot.clock.turn === side && bot.clock.remaining(side, now) < LOW) {
+    bot.lowWarned = true;
+    playSound('lowtime');
+  }
+  drawClock();
+}
+/** Флаг: победа сопернику, а если ему нечем поставить мат — ничья. */
+function timeUp(loser) {
+  const winner = loser === 'w' ? 'b' : 'w';
+  const sound = loser === side ? 'flag' : undefined; // у игрока кончилось время — звонок часов
+  if (!canMate(parseBoard(game.fen.split(' ')[0]), winner)) finish({ title: 'Draw', note: 'Time out, not enough pieces to win', share: 0.5, flag: loser }, undefined, sound);
+  else finish({ title: `${SIDES[winner]} wins`, note: loser === side ? 'You ran out of time' : 'The bot ran out of time', share: winner === 'w' ? 1 : 0, flag: loser }, loser !== side, sound);
+  for (const el of clockEls(loser === side ? 'You' : 'Bot')) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
+}
+const clockEls = (who) => [$(`clock${who}`), $(`strip${who}`)];
+function drawClock() {
+  const c = bot?.clock;
+  $('clocks').hidden = !c;
+  $('board').parentElement.classList.toggle('timed', !!c && !reviewer.on);
+  if (!c) return;
+  const now = performance.now();
+  const live = ticking();
+  const { base } = CONTROLS[bot.control];
+  const over = status().over;
+  for (const [who, color] of [['Bot', side === 'w' ? 'b' : 'w'], ['You', side]]) {
+    const ms = c.remaining(color, now);
+    const text = formatClock(ms);
+    for (const el of clockEls(who)) {
+      const img = el.querySelector('img');
+      if (img.getAttribute('src') !== `pieces/${color}K.svg`) img.src = `pieces/${color}K.svg`;
+      const b = el.querySelector('b');
+      if (b.textContent !== text) b.textContent = text;
+      if (!el.querySelector('.ring')) el.insertAdjacentHTML('afterbegin', '<svg class="ring" aria-hidden="true"><rect pathLength="100"/><rect pathLength="100"/></svg>');
+      const ring = el.querySelector('.ring rect + rect'); // рамка убывает вместе со временем
+      ring.style.strokeDashoffset = 100 - Math.min(100, (100 * Math.max(0, ms)) / base);
+      ring.style.opacity = ms > 0 ? '' : '0'; // у пустой линии остаётся круглый конец — точка
+      el.classList.toggle('on', live && game.turn === color);
+      el.classList.toggle('low', ms < LOW);
+      el.classList.toggle('out', bot.end?.flag === color);
+      el.classList.toggle('done', over); // партия кончилась — рамки убывания больше не нужны
+    }
+  }
+}
+
+/** Выбор идёт на месте нижних кнопок. botSetup — все настройки партии с ботом сразу (режим, уровень, сторона, часы),
+    Start её начинает; New game открывает их снова. null — выбора нет. */
 let choosing = null;
 const TALK = ['resignAsk', 'drawAsk']; // вопросы во время партии с ботом стоят на том же месте
 /** Вопрос над кнопками выбора. Ничью предлагает сам бот — его слова уже на экране. */
-const ASK = { botModes: 'How do you want to practice?', botLevels: 'How strong should the bot be?', botSides: 'Which side do you play?', resignAsk: 'Resign this game?' };
-let learning = true; // режим, выбранный на первом шаге
-let chosenLevel = 'easy'; // уровень, выбранный на втором
+const ASK = { botSetup: 'Practice with a bot', resignAsk: 'Resign this game?' };
 function choose(step) {
-  const fits = step === 'botSides' ? !bot || status().over : !!bot === TALK.includes(step);
+  const fits = step === 'botSetup' ? !bot || status().over : !!bot === TALK.includes(step);
   if (step && (!fits || asking || following || edit || reviewer.on)) return;
   choosing = step;
+  if (step === 'botSetup') fillSetup();
   drawBot();
-  $(step || 'setup').querySelector('button:not([hidden])').focus({ preventScroll: true });
+  const box = $(step || 'setup');
+  (box.querySelector('.main') || box.querySelector('button:not([hidden])')).focus({ preventScroll: true });
 }
 
-function startBot(level, learn) {
+/* ---------- Настройки партии с ботом ---------- */
+const SETUP = ['botMode', 'botLevel', 'botSide', 'botClock'];
+const picked = (name) => $(`${name}Line`).querySelector(':checked')?.value;
+/** Прошлый выбор; сторону — ту, за которую играли. */
+function fillSetup() {
+  const saved = store.get('practice') || {};
+  const want = { botMode: saved.mode, botLevel: saved.level, botSide: side, botClock: saved.control };
+  for (const name of SETUP) {
+    const inputs = [...$(`${name}Line`).querySelectorAll('input')];
+    (inputs.find((i) => i.value === want[name]) || inputs[0]).checked = true;
+  }
+}
+function startSetup() {
+  if (asking || following || choosing !== 'botSetup') return;
+  const learn = picked('botMode') === 'learn';
+  const level = picked('botLevel');
+  const control = picked('botClock'); // часы можно и в учёбе
+  store.set('practice', { mode: picked('botMode'), level, control });
+  setSide(picked('botSide'));
+  choosing = null;
+  if (bot) newBotGame(control, learn, level); else startBot(level, learn, control);
+  choose(null);
+}
+
+function startBot(level, learn, control = null) {
   if (asking || following || edit || reviewer.on || bot) return;
   const used = game.moves.length || game.start !== START_FEN;
   bot = { learn, level, hinted: false, parked: used ? game : null, ...freshTalk() };
   game = new Game(game.start); // расставленную позицию тоже можно разыграть с ботом
+  resetClock(control);
   keepSide();
   previous = null;
   saveBot();
@@ -341,14 +449,14 @@ function hush() {
   if (choosing === 'drawAsk' || (choosing === 'resignAsk' && status().over)) choosing = null;
 }
 
-/** Партия кончилась без мата. won — победил ли игрок; у ничьей его нет. */
-function finish(end, won) {
+/** Партия кончилась без мата. won — победил ли игрок; у ничьей его нет. sound — свой звук вместо обычного. */
+function finish(end, won, sound) {
   bot.end = end;
   hush();
   bot.hinted = false;
   selected = null;
   saveBot();
-  playSound(won === undefined ? 'draw' : won ? 'win' : 'resign');
+  playSound(sound || (won === undefined ? 'draw' : won ? 'win' : 'resign'));
   think();
   draw();
   if (won !== undefined) (won ? salute : lament)($('board'));
@@ -384,19 +492,20 @@ function askDraw() {
   });
 }
 
-function newBotGame() {
+function newBotGame(control = bot?.control, learn = bot?.learn, level = bot?.level) {
   if (asking || !bot) return;
   previous = game.moves.length ? game : null;
   game = new Game(game.start);
   keepSide();
-  Object.assign(bot, freshTalk());
+  Object.assign(bot, freshTalk(), { learn, level });
+  resetClock(control);
   saveBot();
   positionChanged();
 }
 
 function drawBot() {
   const { over } = status();
-  if (choosing === 'botSides' && bot && !over) choosing = null; // вернулись в партию — сторона прежняя
+  if (choosing === 'botSetup' && bot && !over) choosing = null; // вернулись в партию — настройки прежние
   $('ask').hidden = !ASK[choosing];
   $('ask').textContent = ASK[choosing] || '';
   const setting = !!choosing && !TALK.includes(choosing); // настраиваем партию: прочие настройки не отвлекают
@@ -404,7 +513,7 @@ function drawBot() {
   // Следим за доской на странице: кто внизу, за того и играем — выбирать сторону не нужно.
   $('prefs').classList.toggle('single', following);
   $('setup').hidden = !!choosing;
-  for (const id of ['botModes', 'botLevels', 'botSides', ...TALK]) $(id).hidden = choosing !== id;
+  for (const id of ['botSetup', ...TALK]) $(id).hidden = choosing !== id;
   for (const id of ['bot', 'botStop']) $(id).hidden = !bot;
   $('botHint').hidden = !bot?.learn || over;
   for (const id of ['botDraw', 'botResign']) $(id).hidden = !bot || over;
@@ -567,6 +676,7 @@ function draw(motion = {}) {
     last: game.last,
     check: game.check?.king,
     mate: !!game.last?.san.endsWith('#'),
+    flagged: bot?.end?.flag && game.cursor === game.moves.length ? Object.keys(pieces).find((sq) => pieces[sq] === `${bot.end.flag}K`) : null,
     attackers: game.check?.attackers,
     targets: selected ? game.legal(selected).map((m) => m.to) : [],
   });
@@ -574,11 +684,13 @@ function draw(motion = {}) {
   drawHints();
   drawMoves();
   drawBadge();
-  $('start').disabled = following || !game.canUndo;
-  $('undo').disabled = following || stepTo(-1) === null;
-  $('redo').disabled = following || stepTo(1) === null;
-  $('restart').disabled = following || (!previous && !game.moves.length && game.start === START_FEN);
+  const timed = ticking(); // на часах ходы не перематывают и партию не переигрывают
+  $('start').disabled = following || timed || !game.canUndo;
+  $('undo').disabled = following || timed || stepTo(-1) === null;
+  $('redo').disabled = following || timed || stepTo(1) === null;
+  $('restart').disabled = following || timed || (!previous && !game.moves.length && game.start === START_FEN);
   $('restartText').textContent = previous ? 'Restore' : 'Restart';
+  syncClock();
 }
 
 /** quiet — ходы той же позиции уточнились: показываем новые без анимации, а если сменились только оценки, меняем цифры. */
@@ -821,28 +933,17 @@ $('openReview').onclick = () => {
   $('eval').classList.remove('off');
   const found = gameToReview();
   reviewer.open(found && { start: found.start, moves: found.moves }, found?.side || side);
+  drawClock(); // у разбора своя шкала у доски
 };
-$('playBot').onclick = () => choose('botModes');
+$('playBot').onclick = () => choose('botSetup');
 $('botCancel').onclick = () => choose(null);
-$('botBack').onclick = () => choose('botModes');
-for (const b of $('botModes').querySelectorAll('[data-mode]')) {
-  b.onclick = () => { learning = b.dataset.mode === 'learn'; choose('botLevels'); };
-}
-for (const b of $('botLevels').querySelectorAll('[data-level]')) {
-  b.onclick = () => { chosenLevel = b.dataset.level; choose('botSides'); };
-}
-for (const b of $('botSides').querySelectorAll('[data-side]')) {
-  b.onclick = () => {
-    if (asking || following) return;
-    setSide(b.dataset.side);
-    choosing = null;
-    if (bot) newBotGame(); else startBot(chosenLevel, learning);
-    choose(null);
-  };
-}
-$('sideBack').onclick = () => choose(bot ? null : 'botLevels');
+$('botStart').onclick = startSetup;
+for (const el of [...clockEls('Bot'), ...clockEls('You')]) el.addEventListener('animationend', () => el.classList.remove('shake'));
+// Из другой вкладки вернулись: часы сразу показывают, сколько прошло (и замечают флаг); при уходе время сохраняется.
+document.addEventListener('visibilitychange', () => { if (!bot?.clock) return; syncClock(); saveBot(); });
+addEventListener('pagehide', () => { if (bot?.clock) saveBot(); });
 $('botStop').onclick = stopBot;
-$('botNew').onclick = () => choose('botSides');
+$('botNew').onclick = () => choose('botSetup');
 $('botDraw').onclick = askDraw;
 $('botResign').onclick = () => choose('resignAsk');
 $('resignNo').onclick = () => choose(null);
@@ -889,7 +990,7 @@ $('redo').onclick = () => jump(stepTo(1) ?? game.cursor);
 $('restart').onclick = () => {
   if (asking || following) return;
   [game, previous] = previous ? [previous, null] : [new Game(bot ? game.start : START_FEN), game];
-  if (bot) { keepSide(); Object.assign(bot, freshTalk()); saveBot(); }
+  if (bot) { keepSide(); Object.assign(bot, freshTalk()); resetClock(); saveBot(); }
   positionChanged();
 };
 showSide();

@@ -120,7 +120,7 @@ test('звуки: у каждого события свой, файлы коро
   assert.equal(soundOf('Kb6', true), 'draw');
   const dir = new URL('../public/sounds/', import.meta.url);
   const files = (await readdir(dir)).filter((f) => f.endsWith('.wav'));
-  assert.deepEqual(files.sort(), ['capture.wav', 'castle.wav', 'check.wav', 'draw.wav', 'end.wav', 'lose.wav', 'move.wav', 'resign.wav', 'win.wav']);
+  assert.deepEqual(files.sort(), ['capture.wav', 'castle.wav', 'check.wav', 'draw.wav', 'end.wav', 'flag.wav', 'lose.wav', 'lowtime.wav', 'move.wav', 'resign.wav', 'win.wav']);
   for (const f of files) {
     const data = await readFile(new URL(f, dir));
     const samples = Array.from({ length: (data.length - 44) / 2 }, (_, i) => data.readInt16LE(44 + i * 2) / 32768);

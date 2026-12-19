@@ -1,5 +1,5 @@
 // Звуки ходов: записи удара по дереву, лицензия CC0 (см. sounds/LICENSE.txt).
-const KINDS = ['move', 'capture', 'castle', 'check', 'end', 'win', 'lose', 'draw', 'resign'];
+const KINDS = ['move', 'capture', 'castle', 'check', 'end', 'win', 'lose', 'draw', 'resign', 'lowtime', 'flag'];
 const files = {}; // загружаются заранее, чтобы прозвучал уже первый ход, но не мешая движку
 const buffers = {};
 let ctx = null;

@@ -60,9 +60,8 @@ for (const theme of ['light', 'dark']) {
   const moves = await page(theme, 380, 760);
   const learn = await page(theme, 380, 900);
   await learn.locator('#playBot').click();
-  await learn.locator('[data-mode=learn]').click();
-  await learn.locator('[data-level=medium]').click();
-  await learn.locator('[data-side=w]').click();
+  for (const [name, value] of [['botMode', 'learn'], ['botLevel', 'medium'], ['botSide', 'w'], ['botClock', 'off']]) await learn.locator(`#${name}Line input[value="${value}"]`).check();
+  await learn.locator('#botStart').click();
   const tap = async (sq) => { const b = await learn.locator(`.sq[data-sq="${sq}"]`).boundingBox(); await learn.mouse.click(b.x + b.width / 2, b.y + b.height / 2); };
   for (const [from, to] of [['e2', 'e4'], ['g1', 'f3']]) {
     await tap(from); await tap(to);

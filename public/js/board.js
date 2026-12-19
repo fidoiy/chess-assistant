@@ -150,9 +150,9 @@ export class Board {
    * mate — это мат: над королём встаёт значок;
    * check — клетка короля под шахом, attackers — клетки фигур, которые его объявили.
    */
-  render({ pieces, side, last, check, mate = false, attackers = [], selected, targets = [], motion = {} }) {
+  render({ pieces, side, last, check, mate = false, flagged = null, attackers = [], selected, targets = [], motion = {} }) {
     const flipped = side !== this.side;
-    this.view = { pieces, last, check, mate, attackers };
+    this.view = { pieces, last, check, mate, flagged, attackers };
     if (flipped) { this.side = side; this.buildSquares(); }
     const before = this.pieces;
     this.pieces = { ...pieces };
@@ -175,7 +175,7 @@ export class Board {
     }
 
     this.drawThreat(check, attackers);
-    this.drawMate(mate ? check : null);
+    this.drawMate(mate ? check : flagged, !mate && !!flagged);
     this.layer.textContent = '';
     const els = {};
     for (const [sq, code] of Object.entries(pieces)) this.layer.append((els[sq] = this.pieceAt(sq, code)));
@@ -473,12 +473,15 @@ export class Board {
     requestAnimationFrame(frame);
   }
 
-  /** Значок мата над королём; null — мата нет. */
-  drawMate(king) {
-    const key = king ? `${king}${this.side}` : '';
+  /** Значок мата над королём (flag — часы: у этого короля кончилось время); null — значка нет. */
+  drawMate(king, flag = false) {
+    const key = king ? `${king}${this.side}${flag ? 'f' : ''}` : '';
     if ((this.mate.dataset.key || '') === key) return; // не повторять появление на каждой отрисовке
     this.mate.dataset.key = key;
-    this.mate.innerHTML = king ? '<svg viewBox="0 0 24 24"><path d="M10 6.5 8.5 17.5M15.5 6.5 14 17.5M6.5 10h11M6 14h11"/></svg>' : '';
+    this.mate.classList.toggle('flag', flag);
+    this.mate.innerHTML = !king ? '' : flag
+      ? '<svg viewBox="0 0 24 24"><path d="M7.5 5h9M7.5 19h9M9 5v2.5l3 4.5-3 4.5V19M15 5v2.5L12 12l3 4.5V19"/></svg>'
+      : '<svg viewBox="0 0 24 24"><path d="M10 6.5 8.5 17.5M15.5 6.5 14 17.5M6.5 10h11M6 14h11"/></svg>';
     if (!king) return;
     const [x, y] = this.xy(king);
     this.mate.style.left = `${x * 12.5}%`;

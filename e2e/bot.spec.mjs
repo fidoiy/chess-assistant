@@ -2,11 +2,16 @@ import { expect, hints, open, press, settled, square, test } from './helpers.mjs
 
 test.describe.configure({ timeout: 60_000 });
 
-const play = async (page, level = 'Easy', mode = 'Learn', side = 'White') => {
+/** Форма Practice: все настройки сразу, Start начинает партию. */
+const setup = async (page, { mode = 'learn', level = 'easy', side = 'w', control = 'off' } = {}) => {
+  for (const [name, value] of [['botMode', mode], ['botLevel', level], ['botSide', side], ['botClock', control]]) {
+    await page.locator(`#${name}Line input[value="${value}"]`).check();
+  }
+  await page.locator('#botStart').click();
+};
+const play = async (page, level = 'Easy', mode = 'Learn', side = 'White', control = 'off') => {
   await page.locator('#playBot').click();
-  await page.locator('#botModes').getByRole('button', { name: mode }).click();
-  await page.locator('#botLevels').getByRole('button', { name: level }).click();
-  await page.locator('#botSides').getByRole('button', { name: side }).click();
+  await setup(page, { mode: mode === 'Learn' ? 'learn' : 'practice', level: level.toLowerCase(), side: side === 'White' ? 'w' : 'b', control });
 };
 const start = async (page, options, level, mode) => {
   await open(page, options);
@@ -55,23 +60,28 @@ test('тренировка: ни подсказок, ни оценок', async (
   await expect(page.locator('#botCoach')).toBeHidden();
 });
 
-test('сначала режим, потом уровень; выбор можно отменить', async ({ page }) => {
+test('все настройки в одной форме; Back отменяет, выбор запоминается', async ({ page }) => {
   await open(page, { moves: ['e2e4'] });
   await settled(page);
   await page.locator('#playBot').click();
-  await expect(page.locator('#botModes button')).toHaveText(['Play bot', 'Learn', 'Back']);
-  await expect(page.locator('#botLevels')).toBeHidden();
-  await page.locator('[data-mode=learn]').click();
-  await expect(page.locator('#botModes')).toBeHidden();
-  await expect(page.locator('#botLevels button')).toHaveText(['Easy', 'Medium', 'Hard', 'Back']);
-  await page.locator('#botBack').click();
+  await expect(page.locator('#ask')).toHaveText('Practice with a bot');
+  await expect(page.locator('#botSetup [role=radiogroup] > span')).toHaveText(['Mode', 'Level', 'You play', 'Timer']);
+  await expect(page.locator('#botModeLine .pick span')).toHaveText(['Play', 'Learn']);
+  await expect(page.locator('#botLevelLine .pick span')).toHaveText(['Easy', 'Medium', 'Hard']);
+  await expect(page.locator('#botClockLine .pick span')).toHaveText(['Off', '3+2', '5 min', '10 min']);
+  await expect(page.locator('#botStart')).toBeFocused(); // Enter сразу начинает
   await page.locator('#botCancel').click();
+  await expect(page.locator('#botSetup')).toBeHidden();
   await expect(page.locator('#bot')).toBeHidden();
   await expect(list(page)).toHaveCount(1); // партия на месте
   await play(page, 'Medium');
   await expect(page.locator('#bot')).toBeVisible();
-  await expect(page.locator('#botLevels')).toBeHidden(); // во время партии уровень не меняется
+  await expect(page.locator('#botSetup')).toBeHidden(); // во время партии настройки не меняются
   await expect(list(page)).toHaveCount(0);
+  await page.locator('#botStop').click();
+  await page.locator('#playBot').click();
+  await expect(page.locator('#botModeLine input[value=learn]')).toBeChecked(); // прошлый выбор
+  await expect(page.locator('#botLevelLine input[value=medium]')).toBeChecked();
 });
 
 /** Переключателя стороны во время партии нет. */
@@ -79,20 +89,14 @@ const sideLocked = async (page) => {
   await expect(page.locator('#side')).toBeHidden();
 };
 
-test('сторону выбирают после уровня, во время игры она не меняется', async ({ page }) => {
+test('сторону выбирают в форме, во время игры она не меняется', async ({ page }) => {
   await open(page);
   await settled(page);
   await page.locator('#playBot').click();
-  await page.locator('[data-mode=practice]').click();
-  await page.locator('[data-level=easy]').click();
-  await expect(page.locator('#botSides button')).toHaveText(['White', 'Black', 'Back']);
-  await expect(page.locator('#ask')).toHaveText('Which side do you play?');
+  await expect(page.locator('#botSideLine .pick span')).toHaveText(['White', 'Black']);
   await expect(page.locator('#side')).toBeHidden(); // вторая такая же настройка сбивала бы с толку
   await expect(page.locator('#time')).toBeHidden();
-  await page.locator('#sideBack').click();
-  await expect(page.locator('#botLevels')).toBeVisible();
-  await page.locator('[data-level=easy]').click();
-  await page.locator('[data-side=b]').click();
+  await setup(page, { mode: 'practice', side: 'b' });
   await expect(list(page)).toHaveCount(1); // за чёрных бот ходит первым
   await expect(page.locator('#ask')).toBeHidden();
   await sideLocked(page);
@@ -101,11 +105,12 @@ test('сторону выбирают после уровня, во время �
   await page.locator('#botResign').click();
   await page.locator('#resignYes').click();
   await sideLocked(page);
-  await page.locator('#botNew').click(); // новая партия снова спросит сторону
-  await page.locator('#sideBack').click();
+  await page.locator('#botNew').click(); // новая партия снова откроет форму
+  await expect(page.locator('#botSideLine input[value=b]')).toBeChecked(); // играли чёрными
+  await page.locator('#botCancel').click();
   await expect(page.locator('#title')).toHaveText('You resigned');
   await page.locator('#botNew').click();
-  await page.locator('[data-side=w]').click();
+  await setup(page, { mode: 'practice', side: 'w' });
   await expect(page.locator('#title')).toHaveText('White moves');
   await expect(list(page)).toHaveCount(0);
   await sideLocked(page);
@@ -190,9 +195,70 @@ test('сдача: с вопросом, итог переживает перез�
   await page.reload();
   await expect(page.locator('#title')).toHaveText('You resigned');
   await page.locator('#botNew').click();
-  await page.locator('[data-side=w]').click();
+  await page.locator('#botStart').click();
   await expect(page.locator('#title')).toHaveText('White moves');
   await expect(list(page)).toHaveCount(0);
+});
+
+test('часы: выбор времени, ход переключает часы, перемотки нет, флаг — поражение', async ({ page, hasTouch }) => {
+  await page.clock.install();
+  await open(page);
+  await settled(page);
+  await page.locator('#playBot').click();
+  await setup(page, { mode: 'practice', control: '3+2' });
+  const you = page.locator('.clock:visible', { hasText: 'You' });
+  const them = page.locator('.clock:visible', { hasText: 'Bot' });
+  await expect(you.locator('b')).toHaveText('3:00');
+  await expect(them.locator('b')).toHaveText('3:00');
+  await expect(you).toHaveClass(/\bon\b/);
+  await move(page, 'e2', 'e4', hasTouch); // первый ход — без прибавки
+  await expect(list(page)).toHaveCount(2);
+  await expect(you).toHaveClass(/\bon\b/);
+  await expect(them).not.toHaveClass(/\bon\b/);
+  await expect(page.locator('#undo')).toBeDisabled(); // на часах не перематывают
+  await expect(page.locator('#restart')).toBeDisabled();
+  await page.clock.fastForward(170_000);
+  await expect(you).toHaveClass(/\blow\b/);
+  await expect(you.locator('b')).toHaveText(/^0:0\d\.\d$/);
+  await page.clock.fastForward(15_000);
+  await expect(page.locator('#title')).toHaveText('Black wins');
+  await expect(page.locator('#note')).toHaveText('You ran out of time');
+  await expect(you.locator('b')).toHaveText('0:00');
+  await expect(you).toHaveClass(/\bout\b/);
+  await expect(page.locator('.mate.flag svg')).toHaveCount(1); // значок часов на короле
+  await expect(page.locator('canvas.salute--lost')).toHaveCount(1);
+  await expect(page.locator('#botNew')).toBeVisible();
+  await expect(page.locator('#undo')).toBeEnabled(); // партия кончилась — ходы можно смотреть
+  await page.reload();
+  await expect(page.locator('#title')).toHaveText('Black wins');
+  await expect(page.locator('.clock:visible', { hasText: 'You' }).locator('b')).toHaveText('0:00');
+  await page.locator('#botNew').click(); // новая партия снова спросит и время
+  await expect(page.locator('#botClockLine input[value="3+2"]')).toBeChecked();
+  await setup(page, { mode: 'practice', control: 'off' });
+  await expect(page.locator('.clock:visible')).toHaveCount(0);
+});
+
+test('часы работают и в учёбе', async ({ page, hasTouch }) => {
+  await page.clock.install();
+  await open(page);
+  await settled(page);
+  await play(page, 'Easy', 'Learn', 'White', '5');
+  await expect(page.locator('.clock:visible', { hasText: 'You' }).locator('b')).toHaveText('5:00');
+  await move(page, 'e2', 'e4', hasTouch);
+  await expect(list(page)).toHaveCount(2);
+  await expect(page.locator('#undo')).toBeDisabled(); // на часах не перематывают и в учёбе
+});
+
+test('часы: у короля без фигур флаг соперника — ничья', async ({ page, hasTouch }) => {
+  await page.clock.install();
+  await open(page, { start: '4k3/8/8/8/8/8/P7/4K3 w - - 0 1', moves: [] });
+  await settled(page);
+  await play(page, 'Easy', 'Play bot', 'White', '5');
+  await move(page, 'a2', 'a3', hasTouch);
+  await expect(list(page)).toHaveCount(2);
+  await page.clock.fastForward(301_000);
+  await expect(page.locator('#title')).toHaveText('Draw');
+  await expect(page.locator('#note')).toHaveText('Time out, not enough pieces to win');
 });
 
 test('ничья: в начале бот отказывается', async ({ page }) => {
