@@ -148,9 +148,16 @@ function findProblem(fen, uci) {
   const c = new Chess(fen);
   // Чем игрок грозил и до хода: такая угроза не новая. Под шахом грозить нечем.
   const before = c.inCheck() ? { mate: false, targets: 0 } : threatNow(c);
-  c.move(splitUci(uci));
+  const m = c.move(splitUci(uci));
   const now = threat(c);
-  return (now.mate && !before.mate) || (now.targets >= 2 && now.targets > before.targets);
+  if (!(now.mate && !before.mate) && !(now.targets >= 2 && now.targets > before.targets)) return false;
+  // Угрозу снимает простое взятие ходившей фигуры (вилку пешкой забрали) — задачи нет.
+  return !c.moves({ verbose: true }).filter((r) => r.to === m.to).some((r) => {
+    c.move(r);
+    const left = threatNow(c);
+    c.undo();
+    return !left.mate && left.targets === 0;
+  });
 }
 /** Угроза стороны, чей сейчас ход, без хода: мат одним ходом или выигрыш материала. */
 function threatNow(c) {
@@ -182,9 +189,10 @@ const BRILLIANT = { sure: 0.45, open: 0.95 };
  * before: { share, lines: [{ uci, share }] } — анализ до хода (share — шансы белых, 0..1);
  * after — шансы белых после хода; нужен, только если хода нет среди подсказок;
  * prior — шансы белых до предыдущего хода соперника: null — хода не было, 'unknown' — ещё не посчитаны.
+ * reply — лучший ответ соперника по движку (uci), если известен.
  * Возвращает null, если анализа не хватает.
  */
-export function rateMove({ fen, uci, color, before, after, prior = null, recapture = false }) {
+export function rateMove({ fen, uci, color, before, after, prior = null, recapture = false, reply = null }) {
   const chance = (share) => (color === 'w' ? share : 1 - share);
   const listed = before.lines.find((l) => l.uci === uci);
   if (!listed && after == null) return null;
@@ -201,8 +209,10 @@ export function rateMove({ fen, uci, color, before, after, prior = null, recaptu
   if (top || loss <= 0) return 'best';
   if (loss <= 0.02) return 'excellent';
   // Хитрый ход: не лучший (хороший или неточный), но ставит соперника перед задачей — жертва или новая угроза,
-  // а лучший ход движка ничем таким не грозит. Размены и отступления не в счёт.
-  if (loss <= 0.1 && !recapture && !retreats(fen, uci) && setsProblem(fen, uci) && !setsProblem(fen, before.lines[0].uci)) return 'tricky';
+  // а лучший ход движка ничем таким не грозит. Размены, отступления и решённые позиции (там потеря фигуры
+  // почти не меняет шансы) не в счёт. Если лучший ответ — просто забрать ходившую фигуру, это подарок, а не ловушка.
+  const taken = reply && reply.slice(2, 4) === uci.slice(2, 4);
+  if (loss <= 0.1 && best > 0.15 && best < 0.85 && !taken && !recapture && !retreats(fen, uci) && setsProblem(fen, uci) && !setsProblem(fen, before.lines[0].uci)) return 'tricky';
   if (loss <= 0.05) return 'good';
   if (loss <= 0.1) return 'inaccuracy';
   // Шанс упущен, но позиция ещё не хуже: это не зевок, а пропущенная возможность.

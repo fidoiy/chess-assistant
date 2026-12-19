@@ -269,8 +269,10 @@ test('кнопка рядом с полем: Back, а когда что-то в�
   await page.locator('#source').fill(PGN);
   await expect(page.locator('#found')).toHaveClass('found ok');
   await expect(second).toHaveText('Clear');
+  await page.locator('#source').blur(); // клавиатура телефона закрыта
   await second.click();
   await expect(page.locator('#source')).toHaveValue('');
+  await expect(page.locator('#source')).not.toBeFocused(); // Clear не открывает её снова
   await expect(page.locator('#reviewGo')).toBeDisabled();
   await expect(second).toHaveText('Back');
   await second.click(); // назад к открытому разбору
@@ -280,4 +282,7 @@ test('кнопка рядом с полем: Back, а когда что-то в�
   await expect(second).toHaveText('Clear');
   await page.locator('#source').fill(''); // стёрли сами — снова Back
   await expect(second).toHaveText('Back');
+  await page.locator('#source').fill('e4'); // печатают: клавиатура открыта
+  await second.click();
+  await expect(page.locator('#source')).toBeFocused(); // и остаётся открытой
 });

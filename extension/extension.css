@@ -26,31 +26,24 @@ html:not([data-accepted]) body > :not(.risk) { display: none !important; }
 @media (hover: hover) { .risk footer .pill:hover { background: color-mix(in srgb, var(--fill), #000 14%); } }
 
 /* Вышла новая версия (update.js): плашка над всем остальным */
-.update { margin: 12px 12px 0; padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--soft); font-size: 14px; line-height: 20px; }
+.update { margin: 12px 12px 0; padding: 10px 8px 10px 12px; border-radius: 12px; background: var(--soft); font-size: 14px; line-height: 20px; }
 .update svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .update__head { display: flex; align-items: center; gap: 8px; }
 .update__head > svg { color: var(--accent); }
 [data-theme="dark"] .update__head > svg { color: var(--focus); }
 .update__head p { flex: 1; min-width: 0; display: grid; }
 .update__head b { font-weight: 600; }
-.update__head span, .update__keep { font-size: 12px; line-height: 16px; color: var(--fg-64); }
-.update button, .update a { touch-action: manipulation; }
-.update__more { flex: none; height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--fg); color: var(--on-fg); font-size: 14px; font-weight: 600; }
-.update__more[aria-expanded="true"] { background: var(--soft-hover); color: var(--fg); }
-.update__close { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--fg-64); }
+.update__head span { font-size: 12px; line-height: 16px; color: var(--fg-64); }
+.update__close { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin: -6px 0 -6px auto; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--fg-64); touch-action: manipulation; }
 @media (hover: hover) { .update__close:hover { background: var(--soft-hover); color: var(--fg); } }
+/* Два шага, у каждого своя кнопка: номера стоят под значком заголовка */
+.update__steps { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; counter-reset: step; color: var(--fg-72); font-size: 13px; line-height: 16px; }
+.update__steps li { display: flex; align-items: center; gap: 8px; counter-increment: step; }
+.update__steps li::before { content: counter(step); flex: none; width: 18px; text-align: center; font-size: 12px; font-weight: 600; color: var(--fg-64); }
+.update__go { flex: none; display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: var(--soft-hover); color: var(--fg); font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1; text-decoration: none; touch-action: manipulation; }
+#updateZip { background: var(--accent); color: #fff; }
 /* Шаги раскрываются плавно: строка сетки растёт от 0 до своей высоты, текст проявляется.
    Пока свёрнуто, шаги невидимы и для экранного диктора (visibility меняется в конце сворачивания) */
-.update__steps { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .24s var(--ease), visibility 0s .24s; }
-.update__steps > div { min-height: 0; overflow: hidden; opacity: 0; transition: opacity .16s; }
-.update.open .update__steps { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows .24s var(--ease), visibility 0s; }
-.update.open .update__steps > div { opacity: 1; transition: opacity .2s .06s; }
-.update__steps ol { margin: 8px 0 0; padding-left: 20px; color: var(--fg-72); }
-.update__steps li + li { margin-top: 4px; }
-.update__keep { margin-top: 4px; padding-left: 20px; }
-.update__go { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-.update__go .pill { display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 8px; border: 0; background: var(--soft-hover); color: var(--fg); text-decoration: none; }
-.update__go #updateZip { background: var(--accent); color: #fff; }
 
 /* Бот, расстановка позиции и ссылка на расширение нужны только на сайте */
 #edit, #playBot, .get { display: none !important; }

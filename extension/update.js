@@ -29,27 +29,13 @@ async function check() {
   box.innerHTML = `
     <div class="update__head">
       ${icon('M12 4v10M7.5 9.5 12 14l4.5-4.5M5 19h14')}
-      <p><b>Update available</b><span>Version ${latest} · you have ${mine}</span></p>
-      <button class="update__more" aria-expanded="false" aria-controls="updateSteps">Update</button>
+      <p><b>Version ${latest} is out</b><span>You have ${mine} · settings and game stay</span></p>
       <button class="update__close" aria-label="Remind me at the next version" title="Remind me at the next version">${icon('M7 7l10 10M17 7 7 17')}</button>
     </div>
-    <div class="update__steps" id="updateSteps"><div>
-      <ol>
-        <li>Download the new version and unzip it over your Chess Assistant folder.</li>
-        <li>Open the extensions page and click the reload arrow on Chess Assistant.</li>
-      </ol>
-      <p class="update__keep">Your settings and game stay.</p>
-      <div class="update__go">
-        <a class="pill" id="updateZip" href="${SITE}chess-assistant-extension.zip" download>${icon('M12 4v10M7.5 9.5 12 14l4.5-4.5M5 19h14')}<span>Download</span></a>
-        <button class="pill" id="updatePage">${icon('M9 5H6.5A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19h11a1.5 1.5 0 0 0 1.5-1.5V15M13 5h6v6M19 5l-8 8')}<span>Extensions page</span></button>
-      </div>
-    </div></div>`;
-  const more = box.querySelector('.update__more');
-  more.onclick = () => {
-    const open = more.getAttribute('aria-expanded') !== 'true';
-    more.setAttribute('aria-expanded', open);
-    box.classList.toggle('open', open);
-  };
+    <ol class="update__steps" id="updateSteps">
+      <li><a class="update__go" id="updateZip" href="${SITE}chess-assistant-extension.zip" download>Download</a><span>and unzip over the old folder</span></li>
+      <li><button class="update__go" id="updatePage">Extensions page</button><span>and press ↻ reload</span></li>
+    </ol>`;
   box.querySelector('.update__close').onclick = () => {
     try { localStorage[LATER] = latest; } catch { /* см. выше */ }
     box.remove();

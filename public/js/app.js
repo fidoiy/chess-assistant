@@ -466,7 +466,7 @@ function rateKnown() {
       m.rating = rateMove({
         fen, uci: m.uci, color: m.color, before, after: after?.share,
         prior: i ? evals.get(posKey(i - 1))?.share ?? 'unknown' : null,
-        recapture: game.moves[i - 1]?.to === m.to,
+        recapture: game.moves[i - 1]?.to === m.to, reply: after?.lines[0]?.uci,
       });
     }
     if (!m.rating && missing === null) {

@@ -65,6 +65,7 @@ export class Review {
       m.rating = quickRating(fen, m.uci) || rateMove({
         fen, uci: m.uci, color: m.color, before: { share, lines: exact }, after,
         prior: i ? this.spots[i - 1].share : null, recapture: this.moves[i - 1]?.to === m.to,
+        reply: this.spots[i + 1].lines?.[0]?.uci,
       });
     });
     this.accuracy = accuracy(this.spots.map((s) => s.share), this.spots[0].turn);

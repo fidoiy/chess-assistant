@@ -253,4 +253,14 @@ test('хитрый ход: новая угроза или жертва, хотя
   assert.equal(rateMove({ fen: fled, uci: 'h1f1', color: 'w', before: { share: 0.3, lines: [{ uci: 'd2d3', share: 0.3 }, { uci: 'h1f1', share: 0.26 }] } }), 'good');
   // Лучший ход и сам грозит — тогда хитрости нет.
   assert.equal(rateMove({ fen, uci: 'd3c5', color: 'w', before: { share: 0.7, lines: [{ uci: 'd3c5', share: 0.7 }, { uci: 'h1g1', share: 0.6 }] } }), 'best');
+  // Вилку пешкой снимает простое взятие этой пешки (из партии на Lichess: 7...fxe4 8.Bxe4).
+  assert.equal(setsProblem('rnb1kb1r/ppp1q1pp/3p4/5p2/4P3/3B1Q2/PPP2PPP/RNB1K1NR b KQkq - 2 7', 'f5e4'), false);
+  // Партия уже решена: отданный слон почти не меняет шансы, но хитрости в этом нет (13...Be2 14.Nxe2).
+  const lost = 'r3kbnr/pp6/2p2p2/6pp/2B1P1b1/2NNB3/PPP3PP/R4RK1 b kq - 0 13';
+  assert.equal(setsProblem(lost, 'g4e2'), true);
+  assert.notEqual(rateMove({ fen: lost, uci: 'g4e2', color: 'b', before: { share: 0.88, lines: [{ uci: 'h5h4', share: 0.88 }, { uci: 'g4e2', share: 0.91 }] } }), 'tricky');
+  // Лучший ответ — забрать фигуру: это подарок, а не ловушка, даже если позиция не решена.
+  const even = { share: 0.6, lines: [{ uci: 'h5h4', share: 0.6 }, { uci: 'g4e2', share: 0.64 }] };
+  assert.equal(rateMove({ fen: lost, uci: 'g4e2', color: 'b', before: even, reply: 'h1h2' }), 'tricky');
+  assert.equal(rateMove({ fen: lost, uci: 'g4e2', color: 'b', before: even, reply: 'c3e2' }), 'good');
 });

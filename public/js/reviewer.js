@@ -31,12 +31,14 @@ export class Reviewer {
 
     $('review-load').onsubmit = (e) => { e.preventDefault(); this.load(); };
     // Поле пустое — Back: назад к разбору или к игре. Что-то вставлено — Clear: очистить и вставить другое.
-    $('reviewCancel').onclick = () => {
+    // Клавиатура телефона открыта — нажатие не снимает фокус с поля, и она не мигает; закрыта — Clear её не открывает.
+    $('reviewCancel').addEventListener('pointerdown', (e) => { if (document.activeElement === $('source')) e.preventDefault(); });
+    $('reviewCancel').onclick = (e) => {
       if (!$('source').value) { if (this.review) this.resume(); else this.close(); return; }
       $('source').value = '';
       this.link = null;
       this.recognize();
-      $('source').focus({ preventScroll: true });
+      if (!e.detail) $('source').focus({ preventScroll: true }); // нажали с клавиатуры: вернуться в поле
     };
     for (const b of document.querySelectorAll('[data-review-close]')) b.onclick = () => this.close();
     $('reviewOther').onclick = () => this.ask();
@@ -367,7 +369,7 @@ export class Reviewer {
       return `<td class="grade" title="${RATINGS[p.grade].label}"><span>${side === 'w' ? badge(p.grade) + name + p.rating : name + p.rating + badge(p.grade)}</span></td>`;
     };
     const NAMES = { opening: 'Opening', tactics: 'Tactics', strategy: 'Strategy', endgame: 'Endgame' };
-    $('stats').innerHTML = `<tr class="elo" title="Estimated from accuracy"><td>${rating.w ?? '–'}</td><th scope="row" colspan="2">Game Rating</th><td>${rating.b ?? '–'}</td></tr>`
+    $('stats').innerHTML = `<tr class="elo" title="How well this game was played, estimated from accuracy — not the player's rating"><td>${rating.w ?? '–'}</td><th scope="row" colspan="2">Game Rating</th><td>${rating.b ?? '–'}</td></tr>`
       + `<tr class="stats__head"><th scope="colgroup" colspan="4">Advanced Stats</th></tr>`
       + PHASES.map((p) => `<tr>${grade(phases[p].w, 'w')}<th scope="row" colspan="2">${NAMES[p]}</th>${grade(phases[p].b, 'b')}</tr>`).join('');
   }
