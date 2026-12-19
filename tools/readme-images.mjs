@@ -48,11 +48,39 @@ for (const theme of ['light', 'dark']) {
   await site.addStyleTag({ content: '.credit { visibility: hidden; }' });
   const play = image(await site.screenshot());
 
-  const panel = await page(theme, 380, 760);
+  const panel = await page(theme, 380, 1700); // высокое окно: в кадр берём часть от вкладок Summary/Moves
   await panel.addStyleTag({ url: 'data:text/css;base64,' + (await readFile(new URL('../extension/extension.css', import.meta.url))).toString('base64') });
   await panel.evaluate(() => { document.documentElement.dataset.accepted = ''; }); // предупреждение первого запуска уже принято
-  await review(panel, 39);
-  const steps = image(await panel.screenshot());
+  await review(panel);
+  // Сводка: точность, Game Rating и Advanced Stats
+  const tabs = await panel.locator('[name=view]').first().locator('xpath=ancestor::div[1]').boundingBox();
+  const steps = image(await panel.screenshot({ clip: { x: 0, y: tabs.y - 12, width: 380, height: 760 } }));
+
+  // Карточки возможностей: всё в ширину боковой панели
+  const moves = await page(theme, 380, 760);
+  const learn = await page(theme, 380, 900);
+  await learn.locator('#playBot').click();
+  await learn.locator('[data-mode=learn]').click();
+  await learn.locator('[data-level=medium]').click();
+  await learn.locator('[data-side=w]').click();
+  const tap = async (sq) => { const b = await learn.locator(`.sq[data-sq="${sq}"]`).boundingBox(); await learn.mouse.click(b.x + b.width / 2, b.y + b.height / 2); };
+  for (const [from, to] of [['e2', 'e4'], ['g1', 'f3']]) {
+    await tap(from); await tap(to);
+    await learn.waitForFunction(() => document.getElementById('tagText').textContent === 'Your move', null, { timeout: 30_000 });
+  }
+  await learn.waitForFunction(() => / is /.test(document.getElementById('botTitle').textContent), null, { timeout: 30_000 }); // совет бота готов
+  await learn.mouse.move(0, 0);
+  await still(learn);
+  // Каждый кадр — ровно по своему содержимому; карточки потом выравниваются по высоте фоном страницы.
+  const box = (p, sel) => p.locator(sel).first().boundingBox();
+  const shot = async (p, top, bottom) => ({ src: image(await p.screenshot({ clip: { x: 0, y: top, width: 380, height: bottom - top } })), height: bottom - top });
+  const chips = await box(moves, '#hints');
+  const [table, list] = [await box(panel, '.report__table'), await box(panel, '#stats')];
+  const [bar, coach] = [await box(learn, '.sq[data-sq="a8"]'), await box(learn, '#botCoach')];
+  const best = await shot(moves, 0, chips.y + chips.height + 6);
+  const stats = await shot(panel, table.y - 16, list.y + list.height + 12);
+  const bot = await shot(learn, bar.y - 12, coach.y + coach.height + 12);
+  const paper = await moves.evaluate(() => getComputedStyle(document.body).backgroundColor);
 
   const dark = theme === 'dark';
   const [bg, fg, dim, line] = dark ? ['#141414', '#f2f2f2', '#a5a5a5', '#2c2c2c'] : ['#e2e2dd', '#1b1b1b', '#5c5c58', '#d0d0ca'];
@@ -74,6 +102,19 @@ for (const theme of ['light', 'dark']) {
     <img src="${play}" style="position:absolute;left:56px;top:152px;width:860px">
     <img src="${steps}" style="position:absolute;right:56px;top:152px;width:300px">
   </div>`, 'hero');
+  const tall = Math.max(best.height, stats.height, bot.height);
+  const card = ({ src }, title, text) => `<div style="width:380px">
+      <div style="display:grid;place-items:center;height:${tall}px;border-radius:14px;border:1px solid ${line};background:${paper};overflow:hidden;box-shadow:0 18px 50px rgb(0 0 0 / ${dark ? 0.5 : 0.16})">
+        <img src="${src}" style="width:378px;border:0;border-radius:0;box-shadow:none">
+      </div>
+      <div style="margin-top:22px;font-size:22px;font-weight:600;letter-spacing:-.02em">${title}</div>
+      <div style="margin-top:6px;font-size:16px;line-height:1.4;color:${dim}">${text}</div>
+    </div>`;
+  await shoot(`<div id="art" style="display:flex;gap:30px;width:1260px;padding:24px 10px 48px">
+    ${card(best, 'Three best moves', 'Arrows show the engine’s top three moves for the side to play.')}
+    ${card(stats, 'Game Review', 'Every move rated, accuracy, a game rating and grades by phase.')}
+    ${card(bot, 'Learn with a bot', 'Play at your level. The bot explains each move you make.')}
+  </div>`, 'features');
   await shoot(button('Open the site', true), 'open');
   await shoot(button('Download for Chrome'), 'download');
 }
