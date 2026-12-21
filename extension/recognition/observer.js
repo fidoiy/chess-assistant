@@ -11,7 +11,7 @@
    const next=api.allowed()?api.find():null;
    if(next!==board){local?.disconnect();board=next;last=''; if(board){local=new MutationObserver(schedule);local.observe(board,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style','data-fen','data-square','data-piece','data-orientation']});}}
    const data=board?api.read(board,api.site(board)):null;
-   const payload=data?{...data,ended:api.readEnd(api.site(board)),ratings:api.readRatings(api.site(board)),url:location.href,mode:api.mode()}:board?{pending:true,url:location.href}:null;
+   const payload=data?{...data,ended:api.readEnd(api.site(board)),ratings:api.readRatings(api.site(board)),computer:api.readComputer(api.site(board)),url:location.href,mode:api.mode()}:board?{pending:true,url:location.href}:null;
    const key=JSON.stringify([location.href,payload]);
    if(key!==last){last=key;snapshot=payload;send(snapshot);}
   }catch(e){console.debug('[Chess recognition]',e);last='';snapshot=board?{pending:true,url:location.href}:null;send(snapshot);}

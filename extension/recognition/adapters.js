@@ -96,5 +96,7 @@
   return null;
  }
  function readRatings(site){const p=PLAYERS[site];return {opponent:readRating(p.top),mine:readRating(p.bottom)};}
- globalThis.ChessRecognition={mode,readEnd,readRatings,allowed:()=>!!mode(),read,site:board=>board.matches('cg-board')?'lichess':'chesscom',find:()=>[...document.querySelectorAll('cg-board,wc-chess-board,chess-board')].find(b=>b.getBoundingClientRect().width>=80&&b.getBoundingClientRect().height>=80)||null};
+ // Lichess signs its computer «Stockfish level N» in plain text; a person has a link to the profile there.
+ function readComputer(site){return site==='lichess'&&[...document.querySelectorAll('.ruser-top,.ruser-bottom')].some(b=>/\bStockfish\b/.test(b.querySelector('name')?.textContent||'')&&!b.querySelector('a'));}
+ globalThis.ChessRecognition={mode,readEnd,readRatings,readComputer,allowed:()=>!!mode(),read,site:board=>board.matches('cg-board')?'lichess':'chesscom',find:()=>[...document.querySelectorAll('cg-board,wc-chess-board,chess-board')].find(b=>b.getBoundingClientRect().width>=80&&b.getBoundingClientRect().height>=80)||null};
 })();

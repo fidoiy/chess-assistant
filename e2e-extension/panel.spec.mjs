@@ -375,6 +375,34 @@ test('новая партия с компьютером сайта закрыв�
   await expect(page.locator('#moves button')).toHaveCount(4);
 });
 
+test('Lichess: начало партии пропущено — разбор закрывает партия с компьютером, но не с человеком', async ({ context, page }) => {
+  const names = { r: 'rook', n: 'knight', b: 'bishop', q: 'queen', k: 'king', p: 'pawn' };
+  const lichess = (moves, opponent) => liveBoard(moves).replace(/<wc-simple-move-list>.*/, '')
+    .replace(/<wc-chess-board[^>]*>/, '<style>piece{position:absolute;width:50px;height:50px}</style><cg-board style="display:block;position:relative;width:400px;height:400px">')
+    .replace('</wc-chess-board>', '</cg-board>')
+    .replace(/<div class="piece ([wb])(.) square-(.)(.)"><\/div>/g, (_, c, p, f, r) => `<piece class="${c === 'w' ? 'white' : 'black'} ${names[p]}" style="left:${(f - 1) * 50}px;top:${(8 - r) * 50}px"></piece>`)
+    + `<div class="round__app"><div class="moves">${moves.map(([, san]) => `<move>${san}</move>`).join('')}</div><div class="ruser ruser-top">${opponent}</div></div>`;
+  const person = '<a class="user-link" href="/@/Stockfish_fan">Stockfish_fan</a>';
+  const pages = {
+    '/aaaaaaa1': lichess(MATE, person),
+    '/aaaaaaa2': lichess([['d2d4', 'd4'], ['d7d5', 'd5'], ['c2c4', 'c4']], person),
+    '/aaaaaaa3': lichess([['c2c4', 'c4'], ['e7e5', 'e5'], ['b1c3', 'Nc3'], ['g8f6', 'Nf6']], '<name>Stockfish level 3</name>'),
+  };
+  await context.route('https://lichess.org/**', (r) => r.fulfill({ contentType: 'text/html', body: pages[new URL(r.request().url()).pathname] || '' }));
+  const tab = await context.newPage();
+  await tab.goto('https://lichess.org/aaaaaaa1');
+  await tab.bringToFront();
+  await expect(page.locator('#title')).toHaveText('Checkmate');
+  await page.evaluate(() => document.getElementById('openReview').click());
+  await expect(page.locator('#review')).toBeVisible();
+  await tab.goto('https://lichess.org/aaaaaaa2');
+  await page.waitForTimeout(2000);
+  await expect(page.locator('#review')).toBeVisible();
+  await tab.goto('https://lichess.org/aaaaaaa3');
+  await expect(page.locator('#review')).toBeHidden();
+  await expect(page.locator('#moves button')).toHaveCount(4);
+});
+
 test('мат на странице партии: значок и конфетти', async ({ context, page }) => {
   await context.route('https://www.chess.com/**', (r) => r.fulfill({ contentType: 'text/html', body: liveBoard(MATE.slice(0, 3)) }));
   const tab = await context.newPage();

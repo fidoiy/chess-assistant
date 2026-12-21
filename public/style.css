@@ -283,6 +283,7 @@ button.hint > * { transition: transform .15s var(--ease); }
 .sheet .pick span .off { opacity: .3; }
 .sheet .pick span .man { flex: none; width: 20px; height: 20px; border-radius: 0; background: none; margin: 0 -3px; } /* у фигуры поля по бокам */
 .sheet .bar { margin-top: 8px; }
+@media (min-width: 920px) { #play:has(#botSetup:not([hidden])) { height: auto; min-height: max(var(--size), 368px); } #play:has(#botSetup:not([hidden])) .moves { contain: size; } } /* форма выше доски: страница растёт, а не прячет кнопки под подписью внизу */
 #botStart { background: var(--go); color: var(--on-go); }
 @media (hover: hover) { .sheet .bar #botStart:hover { background: color-mix(in srgb, var(--go), var(--on-go) 8%); } }
 /* Часы партии с ботом: у того, чей ход, плашка тёмная; под конец — красная, а флаг — красный ноль */

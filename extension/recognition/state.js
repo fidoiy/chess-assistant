@@ -47,12 +47,15 @@ export function isNewGame({url,start,session,total},seen){
  return other||seen.total===0;
 }
 
+/** Партия с компьютером: на Chess.com это видно по адресу, на Lichess — по имени соперника (computer). */
+export function isBotGame(url,computer){return !!computer||/^\/(?:play|game)\/computer(?:\/|$)/.test(new URL(url).pathname);}
+
 /**
- * Партия с компьютером сайта: запись line — уже другая партия, а не продолжение известной known.
- * Нужна, когда начало новой партии пропущено: её увидели только через несколько ходов. Возврат хода (до двух полуходов) — та же партия.
+ * Запись line — уже другая партия, а не продолжение известной known. Нужна, когда начало новой партии пропущено:
+ * её увидели только через несколько ходов. Возврат хода (до двух полуходов) — та же партия.
  */
-export function isOtherBotGame(url,line,known){
- if(!/^\/(?:play|game)\/computer(?:\/|$)/.test(new URL(url).pathname)||!line?.length||!known.length)return false;
+export function isOtherGame(line,known){
+ if(!line?.length||!known.length)return false;
  const common=Math.min(line.length,known.length);
  return line.slice(0,common).some((m,i)=>m!==known[i])||known.length-line.length>2;
 }

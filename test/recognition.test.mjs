@@ -68,7 +68,7 @@ test('синхронизация: позиция по фигурам, запис
 test('новая партия: отличается от шагов по старой и от доски в лобби', async () => {
   const dir = await build(join(await mkdtemp(join(tmpdir(), 'chess-ext-')), 'extension'));
   try {
-    const { isNewGame, isOtherBotGame } = await import(pathToFileURL(join(dir, 'recognition/state.js')));
+    const { isBotGame, isNewGame, isOtherGame } = await import(pathToFileURL(join(dir, 'recognition/state.js')));
     const { START_FEN } = await import('../public/js/position.js');
     const now = (path, session, total, start = START_FEN) => ({ url: `https://www.chess.com${path}`, start, session, total });
     const old = { session: 1, total: 60 };
@@ -80,14 +80,19 @@ test('новая партия: отличается от шагов по ста�
     assert.equal(isNewGame(now('/play/computer', 2, 1), { session: 2, total: 0 }), true); // первый ход
     assert.equal(isNewGame(now('/game/1', 1, 2), { session: 1, total: 1 }), false); // разбор открыли уже во время партии
     assert.equal(isNewGame(now('/analysis', 2, 1), old), false);
-    // Партия с компьютером сайта, начало которой пропустили
-    const bot = 'https://www.chess.com/play/computer', known = ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4'];
-    assert.equal(isOtherBotGame(bot, ['d2d4', 'd7d5', 'c2c4'], known), true); // другие ходы
-    assert.equal(isOtherBotGame(bot, known.slice(0, 2), known), true); // то же начало, запись стала короче
-    assert.equal(isOtherBotGame(bot, known.slice(0, 3), known), false); // возврат хода
-    assert.equal(isOtherBotGame(bot, [...known, 'f8c5'], known), false); // продолжение
-    assert.equal(isOtherBotGame(bot, [], known), false);
-    assert.equal(isOtherBotGame(bot, known, []), false);
-    assert.equal(isOtherBotGame('https://www.chess.com/game/live/1', ['d2d4'], known), false); // только партии с компьютером
+    // Другая партия, начало которой пропустили
+    const known = ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4'];
+    assert.equal(isOtherGame(['d2d4', 'd7d5', 'c2c4'], known), true); // другие ходы
+    assert.equal(isOtherGame(known.slice(0, 2), known), true); // то же начало, запись стала короче
+    assert.equal(isOtherGame(known.slice(0, 3), known), false); // возврат хода
+    assert.equal(isOtherGame([...known, 'f8c5'], known), false); // продолжение
+    assert.equal(isOtherGame([], known), false);
+    assert.equal(isOtherGame(known, []), false);
+    // Партия с компьютером: Chess.com — по адресу, Lichess — по имени соперника
+    assert.equal(isBotGame('https://www.chess.com/play/computer', false), true);
+    assert.equal(isBotGame('https://www.chess.com/game/computer/2', false), true);
+    assert.equal(isBotGame('https://www.chess.com/game/live/1', false), false);
+    assert.equal(isBotGame('https://lichess.org/abcdefgh', true), true);
+    assert.equal(isBotGame('https://lichess.org/abcdefgh', false), false);
   } finally { await rm(join(dir, '..'), { recursive: true, force: true }); }
 });

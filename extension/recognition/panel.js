@@ -1,17 +1,17 @@
 import './routes.js';
-import { isNewGame, isOtherBotGame, reconcile } from './state.js';
+import { isBotGame, isNewGame, isOtherGame, reconcile } from './state.js';
 
 // When a game ends, the site may change the address and rebuild its board: the game stays in the panel for this long.
 const GRACE = 8000;
 
 /** Страница партии (с человеком или с компьютером сайта), а не анализ: разбор — только когда партия кончилась. */
-const isGamePage = (url) => globalThis.ChessRecognitionMode(url) === 'live' || /^\/(?:play|game)\/computer(?:\/|$)/.test(new URL(url).pathname);
+const isGamePage = (url) => globalThis.ChessRecognitionMode(url) === 'live' || isBotGame(url);
 
 // Automatic connection to the active tab, without adding any panel controls.
 export function connectRecognition(onPosition, onUnavailable) {
   let tabId = null, url = '', generation = 0, session = 0, previous = null, lastKey = '', seen = null;
   let injected = new Set();
-  let known = []; // last recorded moves seen on the page, kept when the board goes away
+  let known = [], other = false; // known — last recorded moves seen on the page, kept when the board goes away; other — the page has moved on to another game
   let line = [], leaving = 0; // line — recorded moves of the followed game, leaving — timer of a board that went away
   const stay = () => { clearTimeout(leaving); leaving = 0; };
   const reset = () => { stay(); previous = null; line = []; lastKey = ''; session++; onUnavailable(null); };
@@ -33,14 +33,17 @@ export function connectRecognition(onPosition, onUnavailable) {
         const same = result.line ? line.length > 0 && line.every((m, i) => m === result.line[i]) : result.fen === previous && !result.moves;
         if (!same) { previous = null; line = []; session++; result = reconcile(null, data.pieces, data.history, data.fen, data.ply); }
       }
-      const key = JSON.stringify([result.fen || result.field, data.orientation, result.moves, result.line, data.ended, data.ratings]);
+      const key = JSON.stringify([result.fen || result.field, data.orientation, result.moves, result.line, data.ended, data.ratings, data.computer]);
       if (key === lastKey) return;
       lastKey = key;
       if (!result.fen) { onUnavailable(data); return; }
       previous = result.fen;
       if (result.line || result.moves) line = result.line || result.moves;
       const now = { session, total: Math.max(data.history?.length || 0, result.moves?.length || 0) };
-      const fresh = isNewGame({ url, start: result.start, ...now }, seen) || isOtherBotGame(url, result.line, known);
+      if (isOtherGame(result.line, known)) other = true;
+      // The opponent's name may appear later than the moves: the other game is remembered until then.
+      const fresh = isNewGame({ url, start: result.start, ...now }, seen) || (other && !!result.line?.length && isBotGame(url, data.computer));
+      if (fresh) other = false;
       seen = now;
       if (result.line?.length) known = result.line;
       onPosition(result, data.orientation, session, fresh, { game: isGamePage(url), ended: data.ended || null, ratings: data.ratings || null });
