@@ -196,6 +196,7 @@ button { cursor: pointer; }
 /* Панель */
 .panel { display: flex; flex-direction: column; min-width: 0; height: var(--size); min-height: 368px; grid-area: 1 / 2; margin-top: calc(var(--strip) + 8px); }
 .tag { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; color: var(--fg-64); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.level { padding: 0 8px; border-radius: 20px; background: var(--go); color: var(--on-go); font-weight: 500; } /* уровень подсказок: только в расширении */
 .alert { padding: 0 10px; border-radius: 20px; background: var(--danger); color: var(--on-danger); font-size: 14px; font-weight: 600; }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: #34c759; }
 .busy .dot { background: var(--fg-64); animation: pulse 1s infinite alternate; }

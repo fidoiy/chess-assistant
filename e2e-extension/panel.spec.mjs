@@ -215,7 +215,7 @@ test('расстановки позиции нет, подсказки и зап
   await expect(page.locator('#playBot')).toBeHidden(); // бот есть только на сайте
   await expect(page.locator('.get')).toBeHidden();
   await expect(hints(page)).toHaveCount(3);
-  expect((await hints(page).first().boundingBox()).height).toBe(36);
+  expect((await hints(page).first().boundingBox()).height).toBe(32);
   await expect(page.locator('#moves')).toBeVisible(); // пустое место подписано
   expect(await page.locator('#moves').evaluate((e) => getComputedStyle(e, '::after').content)).toContain('Moves will appear here');
   await hints(page).first().click();
@@ -330,17 +330,20 @@ test('уровень подсказок по рейтингу на страни�
   const tab = await context.newPage();
   await tab.goto('https://www.chess.com/game/live/1');
   await tab.bringToFront();
-  await expect(page.locator('#tagText')).toContainText('Hints 1300–1450');
+  await expect(page.locator('#hintLevel')).toHaveText('Hints 1300–1450');
   for (const width of [280, 360]) { // подпись уровня помещается в узкой панели
     await page.setViewportSize({ width, height: 860 });
-    expect(await page.locator('#tagText').evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().right <= innerWidth), `ширина ${width}`).toBe(true);
+    expect(await page.locator('#hintLevel').evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().right <= innerWidth), `ширина ${width}`).toBe(true);
   }
+  await expect(page.locator('#tagText')).toHaveText(/^Depth \d+$/); // плашка видна уже во время анализа, ходы — после него
+  await expect(hints(page)).not.toHaveCount(0);
   const count = await hints(page).count();
   expect(count).toBeGreaterThanOrEqual(1);
   expect(count).toBeLessThanOrEqual(3);
   await tab.evaluate(() => document.querySelector('.board-layout-top').remove()); // рейтинга соперника нет — по своему
-  await expect(page.locator('#tagText')).toContainText('Hints 1100–1250');
+  await expect(page.locator('#hintLevel')).toHaveText('Hints 1100–1250');
   await tab.evaluate(() => document.querySelector('.board-layout-bottom').remove()); // рейтингов нет — в полную силу
+  await expect(page.locator('#hintLevel')).toBeHidden();
   await expect(page.locator('#tagText')).toHaveText(/^Depth \d+$/);
   await expect(hints(page)).toHaveCount(3);
 });
@@ -361,6 +364,15 @@ test('новая партия на странице сама закрывает 
   await expect(page.locator('#title')).toHaveText('White moves');
   await expect(page.locator('#moves button')).toHaveCount(0);
   await expect(hints(page)).toHaveCount(3);
+});
+
+test('новая партия с компьютером сайта закрывает разбор, даже если её начало пропущено', async ({ context, page }) => {
+  const tab = await finishGame(context, page, 'https://www.chess.com/play/computer');
+  await page.evaluate(() => document.getElementById('openReview').click());
+  await expect(page.locator('#review')).toBeVisible();
+  await redraw(tab, [['d2d4', 'd4'], ['d7d5', 'd5'], ['c2c4', 'c4'], ['e7e6', 'e6']]);
+  await expect(page.locator('#review')).toBeHidden();
+  await expect(page.locator('#moves button')).toHaveCount(4);
 });
 
 test('мат на странице партии: значок и конфетти', async ({ context, page }) => {

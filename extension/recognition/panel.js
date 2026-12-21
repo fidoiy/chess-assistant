@@ -1,5 +1,5 @@
 import './routes.js';
-import { isNewGame, reconcile } from './state.js';
+import { isNewGame, isOtherBotGame, reconcile } from './state.js';
 
 // When a game ends, the site may change the address and rebuild its board: the game stays in the panel for this long.
 const GRACE = 8000;
@@ -11,6 +11,7 @@ const isGamePage = (url) => globalThis.ChessRecognitionMode(url) === 'live' || /
 export function connectRecognition(onPosition, onUnavailable) {
   let tabId = null, url = '', generation = 0, session = 0, previous = null, lastKey = '', seen = null;
   let injected = new Set();
+  let known = []; // last recorded moves seen on the page, kept when the board goes away
   let line = [], leaving = 0; // line — recorded moves of the followed game, leaving — timer of a board that went away
   const stay = () => { clearTimeout(leaving); leaving = 0; };
   const reset = () => { stay(); previous = null; line = []; lastKey = ''; session++; onUnavailable(null); };
@@ -39,8 +40,9 @@ export function connectRecognition(onPosition, onUnavailable) {
       previous = result.fen;
       if (result.line || result.moves) line = result.line || result.moves;
       const now = { session, total: Math.max(data.history?.length || 0, result.moves?.length || 0) };
-      const fresh = isNewGame({ url, start: result.start, ...now }, seen);
+      const fresh = isNewGame({ url, start: result.start, ...now }, seen) || isOtherBotGame(url, result.line, known);
       seen = now;
+      if (result.line?.length) known = result.line;
       onPosition(result, data.orientation, session, fresh, { game: isGamePage(url), ended: data.ended || null, ratings: data.ratings || null });
     } catch (error) { console.debug('[Chess recognition]', error); lastKey = ''; onUnavailable(data); }
   }

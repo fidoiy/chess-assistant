@@ -664,7 +664,7 @@ function draw(motion = {}) {
     if (externalSession !== null) { drawMoves(); drawBadge(); }
     else { drawMoveList($('moves'), {start: START_FEN, moves: [], cursor: 0, onJump: jump}); board.badge(null); }
     for (const id of ['start','undo','redo','restart']) $(id).disabled=true;
-    $('tagText').textContent='Waiting for verified position';
+    showTag('Waiting for verified position');
     $('alert').hidden=true; $('note').hidden=true; setTitle('Board synchronization');
     if (externalSession === null) {
       $('oddsW').textContent = $('oddsB').textContent = '–';
@@ -720,10 +720,10 @@ function drawHints(quiet = false) {
   setTitle(state.title || (game.turn === 'w' ? 'White moves' : 'Black moves'));
 
   if (state.over) {
-    $('tagText').textContent = 'Game over';
+    showTag('Game over');
     setEval(overShare(state), state.note);
   } else if (lines?.length) {
-    setTag(`Depth ${lines[0].depth}${level ? ` · Hints ${level[0]}–${level[1]}` : ''}`);
+    setTag(`Depth ${lines[0].depth}`);
     if (inPlace) visible.forEach((l, i) => cards[i].update(l));
     else if (visible) visible.forEach((l, i) => box.append(hintCard(l, i)));
     if (visible && lines.length < HINTS) {
@@ -755,7 +755,14 @@ let tagNow = '';
 let peek = ''; // под курсором подсказка: вместо состояния — её продолжение
 function setTag(text) {
   tagNow = bot ? (botTurn() ? 'Bot is thinking' : 'Your move') : text;
-  $('tagText').textContent = peek || tagNow;
+  showTag(peek || tagNow, !peek);
+}
+/** withLevel — рядом плашка с уровнем подсказок, если он есть; длинному продолжению хода и сообщениям она мешала бы. */
+function showTag(text, withLevel = false) {
+  const level = withLevel ? band() : null;
+  $('tagText').textContent = text;
+  $('hintLevel').textContent = level ? `Hints ${level[0]}–${level[1]}` : '';
+  $('hintLevel').hidden = !level;
 }
 
 function setTitle(text) {
@@ -774,7 +781,6 @@ function hintCard(line, i) {
     + '<span class="hint__score"></span></span>';
   b.onclick = () => play(line.uci);
   // Продолжение варианта показываем в строке статуса, чтобы не загромождать полоску.
-  const tag = $('tagText');
   let full = '';
   /** Тот же ход посчитан глубже: новая оценка и продолжение. */
   b.update = ({ san, score }) => {
@@ -782,12 +788,12 @@ function hintCard(line, i) {
     b.querySelector('.hint__score').textContent = text;
     b.setAttribute('aria-label', `Move ${i + 1}: ${first.san}, evaluation ${text}`);
     const next = san.map((m, n) => (n && !m.num ? m.san : `${m.num} ${m.san}`)).join(' ');
-    if (peek && peek === full) tag.textContent = peek = next;
+    if (peek && peek === full) showTag(peek = next);
     full = next;
   };
   b.update(line);
-  const on = () => { board.highlight(i); tag.textContent = peek = full; };
-  const off = () => { board.highlight(null); if (peek === full) { peek = ''; tag.textContent = tagNow; } };
+  const on = () => { board.highlight(i); showTag(peek = full); };
+  const off = () => { board.highlight(null); if (peek === full) { peek = ''; showTag(tagNow, true); } };
   b.onpointerenter = (e) => { if (e.pointerType === 'mouse') on(); };
   b.onpointerleave = off;
   b.onfocus = () => { if (b.matches(':focus-visible')) on(); };
@@ -816,7 +822,7 @@ function showFailure() {
   if (reviewer.on) return; // у разбора свои движки, а этот перезапустится при возврате к игре
   lines = null;
   $('play').className = 'panel failed';
-  $('tagText').textContent = 'Engine not responding';
+  showTag('Engine not responding');
   $('hints').textContent = '';
   $('note').hidden = false;
   $('note').textContent = 'Analysis did not start. Check your connection and try again.';

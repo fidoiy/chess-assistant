@@ -54,16 +54,19 @@ html:not([data-accepted]) body > :not(.risk) { display: none !important; }
 #setup #openReview:active { background: color-mix(in srgb, var(--go), var(--on-go) 16%); }
 @keyframes review-in { from { opacity: 0; transform: translateY(6px); } }
 
+/* В самой узкой панели рядом с Check уровню подсказок нет места: он налезал бы на переключатель темы */
+@media (max-width: 345px) { .alert:not([hidden]) ~ .level { display: none; } }
+
 /* Подсказки и запись партии мельче: главное в узкой панели — доска */
 @media (max-width: 919px) {
-  .hints, .hints.top { min-height: 36px; border-radius: 10px; }
-  .hint { grid-template-columns: 14px minmax(0, max-content); column-gap: 6px; height: auto; min-height: 36px; }
-  .hint__n { --d: 14px; width: 14px; height: 14px; font-size: 9px; }
-  .hint__san { font-size: 13px; line-height: 16px; }
+  .hints, .hints.top { min-height: 32px; border-radius: 10px; }
+  .hint { grid-template-columns: 13px minmax(0, max-content); column-gap: 5px; height: auto; min-height: 32px; }
+  .hint__n { --d: 13px; width: 13px; height: 13px; font-size: 8.5px; }
+  .hint__san { font-size: 12px; line-height: 16px; }
   .sq span { font-size: clamp(7.5px, var(--size) * .023, 12px); } /* подписи доски в узкой панели: около 1/5 клетки */
-  .hint__san.long { font-size: 12px; }
+  .hint__san.long { font-size: 11px; }
   .moves .man { width: 18px; height: 18px; border-radius: 4px; }
-  .hint__score { font-size: 11px; line-height: 16px; }
+  .hint__score { font-size: 10px; line-height: 16px; }
 
   /* Всё, кроме доски с фигурами, на десятую меньше. Подсказки и запись партии уже уменьшены отдельно */
   .topbar, .scale, .credit, :is(#play, #review) > :not(.moves) { zoom: .9; }

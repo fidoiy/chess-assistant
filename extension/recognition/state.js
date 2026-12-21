@@ -46,3 +46,13 @@ export function isNewGame({url,start,session,total},seen){
  if(total===0)return other&&!/^\/(play|live|game\/computer)(\/online|\/computer)?\/?$/.test(path);
  return other||seen.total===0;
 }
+
+/**
+ * Партия с компьютером сайта: запись line — уже другая партия, а не продолжение известной known.
+ * Нужна, когда начало новой партии пропущено: её увидели только через несколько ходов. Возврат хода (до двух полуходов) — та же партия.
+ */
+export function isOtherBotGame(url,line,known){
+ if(!/^\/(?:play|game)\/computer(?:\/|$)/.test(new URL(url).pathname)||!line?.length||!known.length)return false;
+ const common=Math.min(line.length,known.length);
+ return line.slice(0,common).some((m,i)=>m!==known[i])||known.length-line.length>2;
+}
