@@ -375,7 +375,69 @@ test('новая партия с компьютером сайта закрыв�
   await expect(page.locator('#moves button')).toHaveCount(4);
 });
 
-test('Lichess: начало партии пропущено — разбор закрывает партия с компьютером, но не с человеком', async ({ context, page }) => {
+// Партия с человеком: разбор открыт после прежней, на странице началась новая.
+const D4 = [['d2d4', 'd4'], ['d7d5', 'd5'], ['c2c4', 'c4'], ['e7e6', 'e6']];
+const reviewOpen = async (context, page) => {
+  const tab = await finishGame(context, page);
+  await page.evaluate(() => document.getElementById('openReview').click());
+  await expect(page.locator('#review')).toBeVisible();
+  return tab;
+};
+
+test('новая партия с человеком закрывает разбор с первого хода', async ({ context, page }) => {
+  const tab = await reviewOpen(context, page);
+  await tab.evaluate(() => { history.pushState(null, '', '/play/online'); document.querySelector('wc-chess-board').remove(); });
+  await page.waitForTimeout(1500);
+  await tab.evaluate((html) => { document.body.innerHTML = html; }, liveBoard([])); // лобби: пустая доска ещё не партия
+  await page.waitForTimeout(1500);
+  await expect(page.locator('#review')).toBeVisible();
+  await tab.evaluate(() => history.pushState(null, '', '/game/2'));
+  await redraw(tab, D4.slice(0, 1));
+  await expect(page.locator('#review')).toBeHidden();
+  await expect(page.locator('#moves button')).toHaveCount(1);
+});
+
+test('новая партия с человеком закрывает разбор, даже если её начало пропущено', async ({ context, page }) => {
+  const tab = await reviewOpen(context, page);
+  await tab.evaluate(() => history.pushState(null, '', '/game/2'));
+  await redraw(tab, D4);
+  await page.waitForTimeout(1500);
+  await expect(page.locator('#review')).toBeVisible(); // идёт партия или открыта старая — ещё неизвестно
+  await redraw(tab, [...D4, ['b1c3', 'Nc3']]); // сделан ход — идёт
+  await expect(page.locator('#review')).toBeHidden();
+  await expect(page.locator('#moves button')).toHaveCount(5);
+});
+
+test('открыли другую, уже законченную партию — разбор остаётся', async ({ context, page }) => {
+  const tab = await reviewOpen(context, page);
+  await tab.evaluate((html) => { history.pushState(null, '', '/game/2'); document.body.innerHTML = html; },
+    liveBoard(D4).replace('</wc-simple-move-list>', '<div class="game-result">1-0</div></wc-simple-move-list>'));
+  await page.waitForTimeout(2000);
+  await expect(page.locator('#review')).toBeVisible();
+});
+
+test('законченная партия открылась раньше своего итога, потом итог убрали — разбор остаётся', async ({ context, page }) => {
+  const tab = await reviewOpen(context, page);
+  await tab.evaluate(() => history.pushState(null, '', '/game/2'));
+  await redraw(tab, D4);
+  await page.waitForTimeout(1500);
+  await expect(page.locator('#review')).toBeVisible();
+  await tab.evaluate(() => document.querySelector('wc-simple-move-list').insertAdjacentHTML('beforeend', '<div class="game-result">1-0</div>'));
+  await page.waitForTimeout(1500);
+  await tab.evaluate(() => document.querySelector('.game-result').remove());
+  await page.waitForTimeout(1500);
+  await expect(page.locator('#review')).toBeVisible();
+});
+
+test('открыли партию с матом без подписи итога — разбор остаётся', async ({ context, page }) => {
+  const tab = await reviewOpen(context, page);
+  await tab.evaluate(() => history.pushState(null, '', '/game/2'));
+  await redraw(tab, [['e2e4', 'e4'], ['e7e5', 'e5'], ['f1c4', 'Bc4'], ['b8c6', 'Nc6'], ['d1h5', 'Qh5'], ['g8f6', 'Nf6'], ['h5f7', 'Qxf7#']]);
+  await page.waitForTimeout(2000);
+  await expect(page.locator('#review')).toBeVisible();
+});
+
+test('Lichess: начало партии пропущено — разбор закрывает идущая партия, но не законченная', async ({ context, page }) => {
   const names = { r: 'rook', n: 'knight', b: 'bishop', q: 'queen', k: 'king', p: 'pawn' };
   const lichess = (moves, opponent) => liveBoard(moves).replace(/<wc-simple-move-list>.*/, '')
     .replace(/<wc-chess-board[^>]*>/, '<style>piece{position:absolute;width:50px;height:50px}</style><cg-board style="display:block;position:relative;width:400px;height:400px">')
@@ -385,8 +447,11 @@ test('Lichess: начало партии пропущено — разбор з�
   const person = '<a class="user-link" href="/@/Stockfish_fan">Stockfish_fan</a>';
   const pages = {
     '/aaaaaaa1': lichess(MATE, person),
-    '/aaaaaaa2': lichess([['d2d4', 'd4'], ['d7d5', 'd5'], ['c2c4', 'c4']], person),
+    '/aaaaaaa2': lichess([['d2d4', 'd4'], ['d7d5', 'd5'], ['c2c4', 'c4']], person) + '<div class="result-wrap"><p class="result">1-0</p><p class="status">Black resigned • White is victorious</p></div>',
     '/aaaaaaa3': lichess([['c2c4', 'c4'], ['e7e5', 'e5'], ['b1c3', 'Nc3'], ['g8f6', 'Nf6']], '<name>Stockfish level 3</name>'),
+    // Законченная партия открыта на доске анализа: ход на ней — не новая партия
+    '/aaaaaaa5': lichess([['b2b3', 'b3'], ['d7d5', 'd5'], ['c1b2', 'Bb2']], person).replace('round__app', 'analyse').replace('class="moves"', 'class="analyse__moves"'),
+    '/aaaaaaa4': lichess([['g1f3', 'Nf3'], ['d7d5', 'd5'], ['g2g3', 'g3']], person),
   };
   await context.route('https://lichess.org/**', (r) => r.fulfill({ contentType: 'text/html', body: pages[new URL(r.request().url()).pathname] || '' }));
   const tab = await context.newPage();
@@ -399,6 +464,28 @@ test('Lichess: начало партии пропущено — разбор з�
   await page.waitForTimeout(2000);
   await expect(page.locator('#review')).toBeVisible();
   await tab.goto('https://lichess.org/aaaaaaa3');
+  await expect(page.locator('#review')).toBeHidden();
+  await expect(page.locator('#moves button')).toHaveCount(4);
+  await page.evaluate(() => document.getElementById('openReview').click());
+  await expect(page.locator('#review')).toBeVisible();
+  const play = (from, to, san) => tab.evaluate(([a, b, text]) => {
+    const at = (q) => ({ left: `${'abcdefgh'.indexOf(q[0]) * 50}px`, top: `${(8 - q[1]) * 50}px` });
+    const piece = [...document.querySelectorAll('piece')].find((p) => p.style.left === at(a).left && p.style.top === at(a).top);
+    Object.assign(piece.style, at(b));
+    document.querySelector('.moves, .analyse__moves').insertAdjacentHTML('beforeend', `<move>${text}</move>`);
+  }, [from, to, san]);
+  await tab.goto('https://lichess.org/aaaaaaa5');
+  await page.waitForTimeout(1500);
+  await play('g8', 'f6', 'Nf6');
+  await page.waitForTimeout(1500);
+  await expect(page.locator('#review')).toBeVisible();
+  await page.locator('#review [data-review-close]').first().evaluate((b) => b.click());
+  await expect(page.locator('#openReview')).toBeVisible(); // законченную партию можно разобрать
+  await page.evaluate(() => document.getElementById('openReview').click());
+  await tab.goto('https://lichess.org/aaaaaaa4'); // с человеком — со следующего хода
+  await page.waitForTimeout(1500);
+  await expect(page.locator('#review')).toBeVisible();
+  await play('g8', 'f6', 'Nf6');
   await expect(page.locator('#review')).toBeHidden();
   await expect(page.locator('#moves button')).toHaveCount(4);
 });

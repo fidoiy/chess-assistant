@@ -50,6 +50,9 @@ export function isNewGame({url,start,session,total},seen){
 /** Партия с компьютером: на Chess.com это видно по адресу, на Lichess — по имени соперника (computer). */
 export function isBotGame(url,computer){return !!computer||/^\/(?:play|game)\/computer(?:\/|$)/.test(new URL(url).pathname);}
 
+/** В партии known сделан следующий ход (или несколько): запись line её продолжает. */
+export function isNextMove(line,known){return !!line&&known.length>0&&line.length>known.length&&known.every((m,i)=>m===line[i]);}
+
 /**
  * Запись line — уже другая партия, а не продолжение известной known. Нужна, когда начало новой партии пропущено:
  * её увидели только через несколько ходов. Возврат хода (до двух полуходов) — та же партия.
