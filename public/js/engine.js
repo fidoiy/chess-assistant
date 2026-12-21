@@ -1,7 +1,10 @@
 // Обёртка над Stockfish в Web Worker. Всегда выполняется только последний запрос.
 import { LineCollector, parseInfo } from './uci.js';
 
-const URL_ = new URL('../vendor/stockfish-18-lite-single.js', import.meta.url);
+const URL_ = new URL('../vendor/stockfish-19-lite-single.js', import.meta.url);
+/** Лёгкая сборка Stockfish 19 завышает сотые пешки: на 450 позициях те же шансы на победу дают баллы в 1,36 раза больше,
+    чем у 18. На шкале 18 держатся проценты, оценки ходов и то, когда сдаётся бот, поэтому приводим к ней сразу при чтении. */
+const CP_SCALE = 0.74;
 
 export class Engine {
   constructor({ onFail, onReady, hash = 32 }) {
@@ -69,6 +72,7 @@ export class Engine {
       this.onReady?.();
     } else if (line.startsWith('info ') && this.job) {
       const info = parseInfo(line);
+      if (info?.type === 'cp') info.value = Math.round(info.value * CP_SCALE);
       if (info && this.job.lines.add(info) && !this.next && !this.job.cancelled) this.job.onProgress(info.depth, this.job.lines.best);
     } else if (line.startsWith('bestmove') && this.job) {
       clearTimeout(this.timer);

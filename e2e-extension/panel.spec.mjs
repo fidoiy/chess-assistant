@@ -734,3 +734,35 @@ test('разбор своей партии берёт и отменённые х
   await page.locator('#reviewStart').click();
   await expect(page.locator('#reviewMoves button')).toHaveCount(2);
 });
+
+test('во время партии на странице прошлые ходы можно посмотреть, новый ход возвращает к игре', async ({ context, page }) => {
+  await context.route('https://www.chess.com/**', (r) => r.fulfill({ contentType: 'text/html', body: liveBoard(MATE.slice(0, 2)) }));
+  const tab = await context.newPage();
+  await tab.goto('https://www.chess.com/game/live/1');
+  await tab.bringToFront();
+  const current = page.locator('#moves [aria-current]');
+  await expect(current).toHaveText('e5');
+  await expect(hints(page)).toHaveCount(3);
+  await page.locator('#undo').click();
+  await expect(current).toHaveText('f3');
+  await expect(page.locator('#moves button')).toHaveCount(2);
+  await expect(page.locator('.hint')).toHaveCount(0); // подсказки — только к текущей позиции
+  await expect(page.locator('.board .arrow')).toHaveCount(0);
+  await page.locator('#start').click();
+  await expect(current).toHaveCount(0);
+  await expect(page.locator('#start')).toBeDisabled();
+  // Страница обновилась без нового хода: просмотр продолжается
+  await tab.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<div class="board-layout-top"><span class="user-tagline-rating">(1200)</span></div>'));
+  await page.waitForTimeout(700);
+  await expect(current).toHaveCount(0);
+  await page.locator('#redo').click();
+  await page.locator('#redo').click();
+  await expect(current).toHaveText('e5');
+  await expect(page.locator('#hintLevel')).toHaveText('Hints 1300–1450');
+  await expect(page.locator('#levelDot')).toBeVisible();
+  await expect(hints(page)).not.toHaveCount(0);
+  await page.locator('#start').click();
+  await redraw(tab, MATE.slice(0, 3)); // сделан ход
+  await expect(current).toHaveText('g4');
+  await expect(page.locator('#redo')).toBeDisabled();
+});

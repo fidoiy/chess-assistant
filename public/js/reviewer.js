@@ -30,11 +30,11 @@ export class Reviewer {
     this.finished = new Map(); // уже открытые партии: второй раз ждать анализа не нужно
 
     $('review-load').onsubmit = (e) => { e.preventDefault(); this.load(); };
-    // Поле пустое — Back: назад к разбору или к игре. Что-то вставлено — Clear: очистить и вставить другое.
+    // Поле пустое — Back: всегда на главную, к игре. Что-то вставлено — Clear: очистить и вставить другое.
     // Клавиатура телефона открыта — нажатие не снимает фокус с поля, и она не мигает; закрыта — Clear её не открывает.
     $('reviewCancel').addEventListener('pointerdown', (e) => { if (document.activeElement === $('source')) e.preventDefault(); });
     $('reviewCancel').onclick = (e) => {
-      if (!$('source').value) { if (this.review) this.resume(); else this.close(); return; }
+      if (!$('source').value) { this.close(); return; }
       $('source').value = '';
       this.link = null;
       this.recognize();
@@ -313,7 +313,7 @@ export class Reviewer {
   drawStep(n) {
     const { review, at } = this;
     const m = review.moves[at - 1];
-    let said = { title: 'Starting position', text: 'Press Next to go through the game.' };
+    let said = { title: 'Starting position', text: 'Press Next move to go through the game.' };
     if (m) said = review.comment(at);
     $('coachIcon').innerHTML = m ? badge(m.rating) : '';
     if (m) $('coachTitle').innerHTML = sanHtml(m.san, m.color) + said.title.slice(m.san.length);

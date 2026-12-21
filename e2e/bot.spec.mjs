@@ -200,7 +200,7 @@ test('сдача: с вопросом, итог переживает перез�
   await expect(list(page)).toHaveCount(0);
 });
 
-test('часы: выбор времени, ход переключает часы, перемотки нет, флаг — поражение', async ({ page, hasTouch }) => {
+test('часы: выбор времени, ход переключает часы, прошлые ходы только смотрят, флаг — поражение', async ({ page, hasTouch }) => {
   await page.clock.install();
   await open(page);
   await settled(page);
@@ -215,7 +215,24 @@ test('часы: выбор времени, ход переключает час�
   await expect(list(page)).toHaveCount(2);
   await expect(you).toHaveClass(/\bon\b/);
   await expect(them).not.toHaveClass(/\bon\b/);
-  await expect(page.locator('#undo')).toBeDisabled(); // на часах не перематывают
+  // Прошлые ходы видны, но партия на месте: ходить оттуда нельзя, часы идут
+  const current = page.locator('#moves [aria-current]');
+  const reply = await list(page).nth(1).textContent();
+  await page.locator('#start').click();
+  await expect(current).toHaveCount(0);
+  await expect(square(page, 'e2')).toHaveAttribute('aria-label', /white pawn/);
+  await expect(page.locator('#tagText')).toHaveText('Viewing an earlier move');
+  await expect(page.locator('#undo')).toBeDisabled();
+  await move(page, 'd2', 'd4', hasTouch);
+  await expect(list(page)).toHaveCount(2);
+  await expect(you).toHaveClass(/\bon\b/);
+  await page.locator('#redo').click();
+  await expect(current).toHaveText('e4');
+  await page.locator('#redo').click();
+  await expect(current).toHaveText(reply);
+  await expect(page.locator('#redo')).toBeDisabled();
+  await expect(page.locator('#tagText')).toHaveText('Your move');
+  await page.locator('#undo').click(); // флаг упадёт во время просмотра
   await expect(page.locator('#restart')).toBeDisabled();
   await page.clock.fastForward(170_000);
   await expect(you).toHaveClass(/\blow\b/);
@@ -246,7 +263,9 @@ test('часы работают и в учёбе', async ({ page, hasTouch }) =>
   await expect(page.locator('.clock:visible', { hasText: 'You' }).locator('b')).toHaveText('5:00');
   await move(page, 'e2', 'e4', hasTouch);
   await expect(list(page)).toHaveCount(2);
-  await expect(page.locator('#undo')).toBeDisabled(); // на часах не перематывают и в учёбе
+  await page.locator('#undo').click(); // и здесь Back только показывает
+  await expect(page.locator('#moves [aria-current]')).toHaveText('e4');
+  await expect(list(page)).toHaveCount(2);
 });
 
 test('часы: у короля без фигур флаг соперника — ничья', async ({ page, hasTouch }) => {
@@ -284,4 +303,49 @@ test('после Stop все ходы получают значки', async ({ p
   await page.locator('#botStop').click();
   await expect(page.locator('#side')).toBeVisible(); // вне партии сторона снова меняется
   await expect(page.locator('#moves button em')).toHaveCount(8);
+});
+
+test('часы: движок упал — Try again остаётся и после просмотра прошлого хода', async ({ page, hasTouch }) => {
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (m) {
+      if (window.broken && /^go /.test(m)) { setTimeout(() => this.onerror(new Event('error'))); return; }
+      post.call(this, m);
+    };
+  });
+  await open(page);
+  await settled(page);
+  await play(page, 'Easy', 'Play bot', 'White', '5');
+  await move(page, 'e2', 'e4', hasTouch);
+  await expect(list(page)).toHaveCount(2);
+  await page.evaluate(() => { window.broken = true; });
+  await move(page, 'd2', 'd4', hasTouch);
+  const again = page.getByRole('button', { name: 'Try again' });
+  await expect(again).toBeVisible();
+  await page.locator('#undo').click();
+  await expect(again).toBeHidden();
+  await page.locator('#redo').click();
+  await expect(again).toBeVisible();
+  await page.evaluate(() => { window.broken = false; });
+  await again.click();
+  await expect(list(page)).toHaveCount(4); // бот ответил
+});
+
+test('часы: фигуру, которую несли, в прошлой позиции не поставить', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'нужна мышь');
+  await open(page);
+  await settled(page);
+  await play(page, 'Easy', 'Play bot', 'White', '5');
+  await move(page, 'e2', 'e4', hasTouch);
+  await expect(list(page)).toHaveCount(2);
+  const at = async (sq) => { const b = await square(page, sq).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  await page.mouse.move(...await at('d2'));
+  await page.mouse.down();
+  await page.mouse.move(...await at('d4'), { steps: 4 });
+  await page.keyboard.press('ArrowLeft');
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  await expect(list(page)).toHaveCount(2);
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#tagText')).toHaveText('Your move');
 });

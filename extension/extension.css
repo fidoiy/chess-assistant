@@ -37,10 +37,10 @@ html:not([data-accepted]) body > :not(.risk) { display: none !important; }
 .update__close { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin: -6px 0 -6px auto; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--fg-64); touch-action: manipulation; }
 @media (hover: hover) { .update__close:hover { background: var(--soft-hover); color: var(--fg); } }
 /* Два шага, у каждого своя кнопка: номера стоят под значком заголовка */
-.update__steps { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; counter-reset: step; color: var(--fg-72); font-size: 13px; line-height: 16px; }
+.update__steps { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; counter-reset: step; color: var(--fg-72); font-size: 12px; line-height: 16px; }
 .update__steps li { display: flex; align-items: center; gap: 8px; counter-increment: step; }
 .update__steps li::before { content: counter(step); flex: none; width: 18px; text-align: center; font-size: 12px; font-weight: 600; color: var(--fg-64); }
-.update__go { flex: none; display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: var(--soft-hover); color: var(--fg); font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1; text-decoration: none; touch-action: manipulation; }
+.update__go { flex: none; display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: var(--soft-hover); color: var(--fg); font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1; text-decoration: none; touch-action: manipulation; }
 #updateZip { background: var(--accent); color: #fff; }
 /* Шаги раскрываются плавно: строка сетки растёт от 0 до своей высоты, текст проявляется.
    Пока свёрнуто, шаги невидимы и для экранного диктора (visibility меняется в конце сворачивания) */
@@ -55,7 +55,7 @@ html:not([data-accepted]) body > :not(.risk) { display: none !important; }
 @keyframes review-in { from { opacity: 0; transform: translateY(6px); } }
 
 /* В самой узкой панели рядом с Check уровню подсказок нет места: он налезал бы на переключатель темы */
-@media (max-width: 345px) { .alert:not([hidden]) ~ .level { display: none; } }
+@media (max-width: 345px) { .alert:not([hidden]) ~ :is(.level, #levelDot) { display: none; } }
 
 /* Подсказки и запись партии мельче: главное в узкой панели — доска */
 @media (max-width: 919px) {

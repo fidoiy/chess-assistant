@@ -275,7 +275,11 @@ test('кнопка рядом с полем: Back, а когда что-то в�
   await expect(page.locator('#source')).not.toBeFocused(); // Clear не открывает её снова
   await expect(page.locator('#reviewGo')).toBeDisabled();
   await expect(second).toHaveText('Back');
-  await second.click(); // назад к открытому разбору
+  await second.click(); // всегда на главную, даже если разбор был открыт
+  await expect(page.locator('#review')).toBeHidden();
+  await expect(page.locator('#play')).toBeVisible();
+  await expect(page.locator('#moves button')).toHaveCount(7);
+  await page.locator('#openReview').click(); // анализ сохранился
   await expect(page.locator('#review-report')).toBeVisible();
   await page.locator('#reviewOther').click();
   await page.locator('#source').fill('e4');
