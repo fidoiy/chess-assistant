@@ -1,8 +1,10 @@
 import './routes.js';
-import { isBotGame, isNewGame, isOtherGame, reconcile } from './state.js';
+import { isBotGame, isNewGame, isNextMove, isOtherGame, reconcile } from './state.js';
 
 // When a game ends, the site may change the address and rebuild its board: the game stays in the panel for this long.
 const GRACE = 8000;
+// A page may draw the moves of an old game in parts: only a move made later than this shows that the game is going on.
+const SETTLE = 1000;
 
 /** Страница партии (с человеком или с компьютером сайта), а не анализ: разбор — только когда партия кончилась. */
 const isGamePage = (url) => globalThis.ChessRecognitionMode(url) === 'live' || isBotGame(url);
@@ -11,7 +13,7 @@ const isGamePage = (url) => globalThis.ChessRecognitionMode(url) === 'live' || i
 export function connectRecognition(onPosition, onUnavailable) {
   let tabId = null, url = '', generation = 0, session = 0, previous = null, lastKey = '', seen = null;
   let injected = new Set();
-  let known = [], other = false; // known — last recorded moves seen on the page, kept when the board goes away; other — the page has moved on to another game
+  let known = [], other = false, met = 0; // known — last recorded moves seen on the page, kept when the board goes away; other — the page has moved on to another game, met — when it did
   let line = [], leaving = 0; // line — recorded moves of the followed game, leaving — timer of a board that went away
   const stay = () => { clearTimeout(leaving); leaving = 0; };
   const reset = () => { stay(); previous = null; line = []; lastKey = ''; session++; onUnavailable(null); };
@@ -40,13 +42,15 @@ export function connectRecognition(onPosition, onUnavailable) {
       previous = result.fen;
       if (result.line || result.moves) line = result.line || result.moves;
       const now = { session, total: Math.max(data.history?.length || 0, result.moves?.length || 0) };
-      if (isOtherGame(result.line, known)) other = true;
+      if (isOtherGame(result.line, known)) { other = true; met = Date.now(); }
+      const playing = isGamePage(url) && !data.archive && !data.ended && Date.now() - met > SETTLE && isNextMove(result.line, known);
+      // Its first moves were missed: a game between people is a new one once a move is made in it, a finished one was opened to look at.
       // The opponent's name may appear later than the moves: the other game is remembered until then.
-      const fresh = isNewGame({ url, start: result.start, ...now }, seen) || (other && !!result.line?.length && isBotGame(url, data.computer));
+      const fresh = isNewGame({ url, start: result.start, ...now }, seen) || (other && !!result.line?.length && (isBotGame(url, data.computer) || playing));
       if (fresh) other = false;
       seen = now;
       if (result.line?.length) known = result.line;
-      onPosition(result, data.orientation, session, fresh, { game: isGamePage(url), ended: data.ended || null, ratings: data.ratings || null });
+      onPosition(result, data.orientation, session, fresh, { game: isGamePage(url) && !data.archive, ended: data.ended || null, ratings: data.ratings || null });
     } catch (error) { console.debug('[Chess recognition]', error); lastKey = ''; onUnavailable(data); }
   }
   // Панель открыта для своей вкладки (?tab=): следит только за ней, другие вкладки её не уводят.

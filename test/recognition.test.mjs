@@ -68,7 +68,7 @@ test('синхронизация: позиция по фигурам, запис
 test('новая партия: отличается от шагов по старой и от доски в лобби', async () => {
   const dir = await build(join(await mkdtemp(join(tmpdir(), 'chess-ext-')), 'extension'));
   try {
-    const { isBotGame, isNewGame, isOtherGame } = await import(pathToFileURL(join(dir, 'recognition/state.js')));
+    const { isBotGame, isNewGame, isNextMove, isOtherGame } = await import(pathToFileURL(join(dir, 'recognition/state.js')));
     const { START_FEN } = await import('../public/js/position.js');
     const now = (path, session, total, start = START_FEN) => ({ url: `https://www.chess.com${path}`, start, session, total });
     const old = { session: 1, total: 60 };
@@ -88,6 +88,13 @@ test('новая партия: отличается от шагов по ста�
     assert.equal(isOtherGame([...known, 'f8c5'], known), false); // продолжение
     assert.equal(isOtherGame([], known), false);
     assert.equal(isOtherGame(known, []), false);
+    // В ней сделан ход: партия идёт
+    assert.equal(isNextMove([...known, 'f8c5'], known), true);
+    assert.equal(isNextMove(known, known), false);
+    assert.equal(isNextMove(known.slice(0, 3), known), false); // возврат хода
+    assert.equal(isNextMove(['d2d4', ...known], known), false);
+    assert.equal(isNextMove(known, []), false);
+    assert.equal(isNextMove(undefined, known), false);
     // Партия с компьютером: Chess.com — по адресу, Lichess — по имени соперника
     assert.equal(isBotGame('https://www.chess.com/play/computer', false), true);
     assert.equal(isBotGame('https://www.chess.com/game/computer/2', false), true);
