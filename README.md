@@ -31,6 +31,10 @@ Click the Chess Assistant icon or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</
 
 On the site, press **Practice**, pick everything in one form and press **Start**: Play or Learn, the level, your side and a timer (off, 3+2, 5 or 10 minutes). In Learn the bot explains your moves. With a timer, the clock keeps running in other tabs, warns you under 20 seconds, and running out of time loses the game, or draws it when the opponent can't mate.
 
+While the clock runs, **First move**, **Previous move** and **Next move** only show earlier positions; the board returns to the game after the bot's move. Without a timer, **Previous move** takes your move back.
+
+To plan ahead, drag with the right mouse button to draw arrows, or right-click a square to mark it. A left click on the board clears them.
+
 ## Review a game
 
 Paste a Lichess link, PGN, FEN or a list of moves. From Chess.com, paste the PGN. Every move gets a rating, from Brilliant to Blunder, and the summary shows each side's accuracy, Game Rating and Advanced Stats.

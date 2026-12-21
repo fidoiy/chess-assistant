@@ -12,6 +12,7 @@ import { buildFen, castlingPossible, checkFen, cleanCastling, parseBoard, START_
 import { hintBand, pickHints } from './level.js';
 import { lament, salute, stopSalute } from './salute.js';
 import { playSound, soundOf } from './sound.js';
+import './tip.js';
 import { formatScore, whiteScore, whiteShare } from './uci.js';
 
 const $ = (id) => document.getElementById(id);
@@ -82,13 +83,15 @@ let lines = null;    // готовые подсказки для текущей 
 let edit = null;     // { pieces, turn, castling, tool, initial } в режиме расстановки
 let asking = false;  // открыт выбор фигуры для превращения
 let previous = null; // партия до нажатия «Restart»
+let view = null;     // номер прошлой позиции, которую смотрят во время игры; сама партия стоит на game.cursor
+let failed = false;  // движок не ответил: сообщение с Try again остаётся до нового анализа
 let shown = null;    // подсказки, которые уже появились на экране
 const cache = new Map();
 const evals = new Map(); // анализ каждой встреченной позиции: по нему оцениваются сделанные ходы
 let played = null;       // только что сделанный ход: его оценка появляется с подписью
 
 /* ---------- Доска ---------- */
-const canGrab = (sq) => !following && !reviewer?.on && (edit
+const canGrab = (sq) => !following && view === null && !reviewer?.on && (edit
   ? !!edit.pieces[sq]
   : !asking && !botTurn() && board.pieces[sq]?.[0] === game.turn && !status().over);
 /** Партию заканчивают и правила, и договорённость с ботом. */
@@ -111,6 +114,7 @@ const board = new Board($('board'), {
   lift: (sq) => { if (!edit) { selected = sq; draw(); } },
   tap: (sq) => { if (!reviewer.on) (edit ? tapEdit : tapPlay)(sq); },
   drop: (from, to, code) => (edit ? dropEdit(from, to, code, to) : dropPlay(from, to)),
+  sketch: () => !inExtension && !edit,
 });
 
 const engine = new Engine({ onFail: showFailure });
@@ -137,7 +141,7 @@ const reviewer = new Reviewer({
 
 /* ---------- Игра ---------- */
 function tapPlay(sq) {
-  if (asking || following) return;
+  if (asking || following || view !== null) return;
   if (selected && selected !== sq && game.legal(selected).some((m) => m.to === sq)) {
     tryMove(selected, sq);
     return;
@@ -148,6 +152,7 @@ function tapPlay(sq) {
 
 function dropPlay(from, to) {
   if (following) return;
+  if (view !== null) { selected = null; draw(); return; } // пока фигуру несли, на доске открыли прошлый ход
   if (to && game.legal(from).some((m) => m.to === to)) tryMove(from, to, to);
   else { selected = null; draw(); }
 }
@@ -169,6 +174,7 @@ function play(uci, dropped) {
   if (asking || following || bot?.end) return;
   if (ticking() && bot.clock.flag(performance.now())) { tickClock(); return; } // время вышло раньше хода
   if (!game.play(uci)) return;
+  stopAuto();
   if (bot?.clock && !bot.clockDone) { bot.clock.press(performance.now()); saveBot(); }
   previous = null;
   played = game.last;
@@ -183,16 +189,32 @@ function celebrate() {
 }
 
 /** Стук в момент, когда фигура встаёт на клетку; донесённая мышью уже стоит. */
-function moveSound(dropped) {
-  const { san, from, to, color } = game.last;
+function moveSound(dropped, move = game.last) {
+  const { san, from, to, color } = move;
   const ride = dropped || calm.matches ? 0 : slideTime(from.charCodeAt(0) - to.charCodeAt(0), from[1] - to[1]);
-  playSound(soundOf(san, status().over, color === side), ride * .8);
+  playSound(soundOf(san, move === game.last && status().over, color === side), ride * .8);
+}
+
+/** Партия идёт — на сайте шахмат или на часах с ботом: ходы можно только смотреть, менять их нельзя. */
+const watching = () => following || ticking();
+/** Показать позицию после n ходов, не трогая партию. Последняя — это уже сама партия. */
+function look(n) {
+  if (n < 0 || n > game.cursor || n === (view ?? game.cursor)) return;
+  const forward = n === (view ?? game.cursor) + 1;
+  view = n === game.cursor ? null : n;
+  selected = null;
+  peek = '';
+  if (forward) moveSound(false, game.moves[n - 1]);
+  if (view === null) showTag(tagNow, true);
+  draw();
 }
 
 function jump(to) {
+  if (edit || asking || (externalPlacement && view === null)) return;
+  if (watching()) { look(to); return; }
   // С ботом останавливаемся там, где ходит игрок: иначе бот сразу пойдёт сам.
   const n = bot && to >= 0 && to < game.moves.length && turnAt(to) !== side ? to + 1 : to;
-  if (following || edit || asking || ticking() || n === game.cursor || n < 0 || n > game.moves.length) return;
+  if (n === game.cursor || n < 0 || n > game.moves.length) return;
   const forward = n === game.cursor + 1;
   game.goTo(n);
   if (bot) bot.scores = []; // оценки были для другого продолжения
@@ -200,7 +222,36 @@ function jump(to) {
   positionChanged();
 }
 
-function positionChanged(motion) {
+/* ---------- Просмотр партии сам собой ---------- */
+let auto = null;
+function stopAuto() {
+  if (!auto) return;
+  clearInterval(auto);
+  auto = null;
+  drawAuto();
+}
+/** Ход за ходом до конца; с последней позиции — сначала. */
+function startAuto() {
+  if (stepTo(1) === null) jump(0);
+  auto = setInterval(() => {
+    const n = edit || asking || reviewer.on ? null : stepTo(1);
+    if (n !== null) jump(n);
+    if (n === null || stepTo(1) === null) stopAuto();
+  }, 900);
+  drawAuto();
+}
+function drawAuto() {
+  const b = $('auto');
+  b.classList.toggle('on', !!auto);
+  b.setAttribute('aria-label', auto ? 'Pause' : 'Play');
+}
+/** Последняя позиция: в идущей партии — текущая. */
+const lastMove = () => jump(watching() ? game.cursor : game.moves.length);
+
+/** keep — позиция та же, и прошлый ход, который смотрят, остаётся на доске. */
+function positionChanged(motion, keep = null) {
+  if (view !== null) motion = undefined; // на доске была другая позиция: это не один ход
+  view = keep;
   selected = null;
   stopSalute();
   if (bot) { bot.hinted = false; hush(); }
@@ -214,6 +265,7 @@ function positionChanged(motion) {
 function think() {
   const epoch = ++analysisEpoch;
   lines = null;
+  failed = false;
   $('play').className = 'panel';
   if (!canAnalyze()) { engine.cancel(); return; }
   rateGame();
@@ -276,8 +328,12 @@ function think() {
 const practice = () => !!bot && !bot.learn;
 const botTurn = () => !!bot && game.turn !== side;
 const turnAt = (n) => game.fenAt(n).split(' ')[1];
-/** Куда ведут Back и Forward. С ботом — на целый ход, к позиции, где снова ходит игрок; null — некуда. */
+/** Куда ведут Previous move и Next move. С ботом без часов — на целый ход, к позиции, где снова ходит игрок; null — некуда. */
 function stepTo(dir) {
+  if (watching()) {
+    const to = (view ?? game.cursor) + dir;
+    return to < 0 || to > game.cursor ? null : to;
+  }
   const total = game.moves.length;
   let n = game.cursor + dir;
   if (bot && n >= 0 && n < total && turnAt(n) !== side) n += dir;
@@ -290,7 +346,7 @@ function saveBot() {
 }
 
 /* ---------- Часы ---------- */
-/** Часы идут, пока партия не кончилась; перематывать ходы в это время нельзя. */
+/** Часы идут, пока партия не кончилась; ходы в это время только смотрят (см. look). */
 const ticking = () => !!bot?.clock && !bot.clockDone && !status().over;
 /** Новые часы для новой партии: первой ходит та сторона, что и на доске. */
 function resetClock(control = bot.control) {
@@ -458,6 +514,8 @@ function hush() {
 /** Партия кончилась без мата. won — победил ли игрок; у ничьей его нет. sound — свой звук вместо обычного. */
 function finish(end, won, sound) {
   bot.end = end;
+  stopAuto();
+  view = null;
   hush();
   bot.hinted = false;
   selected = null;
@@ -548,7 +606,7 @@ function drawCoach() {
   if (!bot?.learn) return;
   const n = game.last?.color === side ? game.cursor : game.cursor - 1;
   const m = game.moves[n - 1]?.color === side ? game.moves[n - 1] : null;
-  const said = coach(m, m && evals.get(posKey(n - 1)));
+  const said = coach(m, m && evals.get(posKey(n - 1)), !ticking());
   const r = m && RATINGS[m.rating];
   $('botIcon').innerHTML = r ? `<em style="background:${r.color}">${ratingIcon(r)}</em>` : '';
   if (m) $('botTitle').innerHTML = sanHtml(m.san, m.color) + said.title.slice(m.san.length);
@@ -648,7 +706,7 @@ function rateMoves() {
 }
 
 function drawBadge() {
-  const m = game.last;
+  const m = view === null ? game.last : game.moves[view - 1];
   if (!m?.rating || practice()) { board.badge(null); return; }
   board.badge({ sq: m.to, ...RATINGS[m.rating], icon: ratingIcon(RATINGS[m.rating]) }, m === played);
   if (m === played) played = null;
@@ -656,14 +714,14 @@ function drawBadge() {
 
 /* ---------- Отрисовка ---------- */
 function draw(motion = {}) {
-  if (externalPlacement) {
+  if (externalPlacement && view === null) {
     board.render({pieces: externalPlacement.pieces || parseBoard(game.fen.split(' ')[0]), side, selected:null, targets:[]});
     board.arrows([]); $('hints').textContent='';
     // Keep a verified history during transient DOM animations; avoid clearing the
     // move list behind drawMoveList's render cache.
     if (externalSession !== null) { drawMoves(); drawBadge(); }
     else { drawMoveList($('moves'), {start: START_FEN, moves: [], cursor: 0, onJump: jump}); board.badge(null); }
-    for (const id of ['start','undo','redo','restart']) $(id).disabled=true;
+    for (const id of ['start','undo','auto','redo','end','restart']) $(id).disabled=true;
     showTag('Waiting for verified position');
     $('alert').hidden=true; $('note').hidden=true; setTitle('Board synchronization');
     if (externalSession === null) {
@@ -676,31 +734,50 @@ function draw(motion = {}) {
     return;
   }
   if (edit) { drawEditor(); return; }
-  const pieces = parseBoard(game.fen.split(' ')[0]);
+  const past = view === null ? null : new Game(game.fenAt(view));
+  const { fen, check } = past || game;
+  const last = past ? game.moves[view - 1] : game.last;
+  const pieces = parseBoard(fen.split(' ')[0]);
   board.render({
-    pieces, side, motion, selected,
-    last: game.last,
-    check: game.check?.king,
-    mate: !!game.last?.san.endsWith('#'),
-    flagged: bot?.end?.flag && game.cursor === game.moves.length ? Object.keys(pieces).find((sq) => pieces[sq] === `${bot.end.flag}K`) : null,
-    attackers: game.check?.attackers,
+    pieces, side, motion, selected, last,
+    check: check?.king,
+    mate: !!last?.san.endsWith('#'),
+    flagged: !past && bot?.end?.flag && game.cursor === game.moves.length ? Object.keys(pieces).find((sq) => pieces[sq] === `${bot.end.flag}K`) : null,
+    attackers: check?.attackers,
     targets: selected ? game.legal(selected).map((m) => m.to) : [],
   });
   drawBot();
   drawHints();
   drawMoves();
   drawBadge();
-  const timed = ticking(); // на часах ходы не перематывают и партию не переигрывают
-  $('start').disabled = following || timed || !game.canUndo;
-  $('undo').disabled = following || timed || stepTo(-1) === null;
-  $('redo').disabled = following || timed || stepTo(1) === null;
-  $('restart').disabled = following || timed || (!previous && !game.moves.length && game.start === START_FEN);
-  $('restartText').textContent = previous ? 'Restore' : 'Restart';
+  $('start').disabled = (view ?? game.cursor) === 0;
+  $('undo').disabled = stepTo(-1) === null;
+  $('redo').disabled = $('end').disabled = stepTo(1) === null;
+  $('auto').disabled = !(watching() ? game.cursor : game.moves.length);
+  $('restart').disabled = watching() || // идущую партию не переигрывают
+    (!previous && !game.moves.length && game.start === START_FEN);
+  $('restart').dataset.tip = previous ? 'Restore' : 'Restart';
+  $('restart').setAttribute('aria-label', $('restart').dataset.tip);
+  $('restart').classList.toggle('back', !!previous);
   syncClock();
+}
+
+/** Смотрят прошлый ход: подсказки относятся к текущей позиции, поэтому их нет. */
+function drawPast() {
+  shown = null;
+  $('hints').textContent = '';
+  board.arrows([]);
+  $('alert').hidden = true;
+  $('note').hidden = true;
+  showTag('Viewing an earlier move');
+  const known = evals.get(posKey(view));
+  if (known) setEval(known.share, 'Evaluation of this position');
 }
 
 /** quiet — ходы той же позиции уточнились: показываем новые без анимации, а если сменились только оценки, меняем цифры. */
 function drawHints(quiet = false) {
+  if (view !== null) { drawPast(); return; }
+  if (failed) { showFailure(); return; }
   const state = status();
   const notes = state.note ? [state.note] : [];
   const box = $('hints');
@@ -755,14 +832,14 @@ let tagNow = '';
 let peek = ''; // под курсором подсказка: вместо состояния — её продолжение
 function setTag(text) {
   tagNow = bot ? (botTurn() ? 'Bot is thinking' : 'Your move') : text;
-  showTag(peek || tagNow, !peek);
+  if (view === null) showTag(peek || tagNow, !peek);
 }
 /** withLevel — рядом плашка с уровнем подсказок, если он есть; длинному продолжению хода и сообщениям она мешала бы. */
 function showTag(text, withLevel = false) {
   const level = withLevel ? band() : null;
   $('tagText').textContent = text;
   $('hintLevel').textContent = level ? `Hints ${level[0]}–${level[1]}` : '';
-  $('hintLevel').hidden = !level;
+  $('hintLevel').hidden = $('levelDot').hidden = !level;
 }
 
 function setTitle(text) {
@@ -814,14 +891,16 @@ function setEval(share, label, view = side) {
 }
 
 function drawMoves() {
-  drawMoveList($('moves'), { start: game.start, moves: game.moves, cursor: game.cursor, onJump: jump });
+  drawMoveList($('moves'), { start: game.start, moves: game.moves, cursor: view ?? game.cursor, onJump: jump });
 }
 
 function showFailure() {
   if (edit || !canAnalyze()) return;
   if (reviewer.on) return; // у разбора свои движки, а этот перезапустится при возврате к игре
   lines = null;
+  failed = true;
   $('play').className = 'panel failed';
+  if (view !== null) return; // скажем, когда вернутся к партии
   showTag('Engine not responding');
   $('hints').textContent = '';
   $('note').hidden = false;
@@ -844,6 +923,7 @@ function openEditor() {
   edit.initial = buildFen(edit);
   selected = null;
   showEditor(true);
+  board.clearSketch();
   board.arrows([]);
   board.badge(null);
   drawEditor();
@@ -942,7 +1022,7 @@ for (const code of ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB', 
 $('openReview').onclick = () => {
   if (asking || edit || reviewer.on) return;
   stopRating(); // у разбора свои движки
-  if (selected) { selected = null; draw(); } // выделение не должно остаться под разбором
+  if (selected || view !== null) { selected = view = null; draw(); } // выделение не должно остаться под разбором
   ++analysisEpoch; engine.cancel();
   $('eval').classList.remove('off');
   const found = gameToReview();
@@ -964,7 +1044,7 @@ $('resignNo').onclick = () => choose(null);
 $('resignYes').onclick = () => finish({ title: 'You resigned', note: side === 'w' ? 'Black wins' : 'White wins', share: side === 'w' ? 0 : 1 }, false);
 $('drawYes').onclick = () => finish({ title: 'Draw', note: 'By agreement', share: 0.5 });
 $('drawNo').onclick = () => { bot.said = null; choose(null); };
-$('botHint').onclick = () => { bot.hinted = !bot.hinted; selected = null; draw(); };
+$('botHint').onclick = () => { bot.hinted = !bot.hinted; selected = view = null; draw(); };
 $('edit').onclick = openEditor;
 // На телефоне кнопка «Show best moves» закреплена внизу: строку, до которой дошли клавишей Tab, не оставляем под ней.
 $('editor').addEventListener('focusin', (e) => {
@@ -1001,6 +1081,13 @@ $('done').onclick = () => {
 $('start').onclick = () => jump(0);
 $('undo').onclick = () => jump(stepTo(-1) ?? game.cursor);
 $('redo').onclick = () => jump(stepTo(1) ?? game.cursor);
+$('end').onclick = lastMove;
+$('auto').onclick = () => (auto ? stopAuto() : startAuto());
+// Любое другое действие останавливает показ
+for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, (e) => {
+  const own = e.target.closest?.('#auto') && (e.type === 'pointerdown' || e.key === 'Enter' || e.key === ' '); // это нажатие самой кнопки
+  if (!own) stopAuto();
+}, true);
 $('restart').onclick = () => {
   if (asking || following) return;
   [game, previous] = previous ? [previous, null] : [new Game(bot ? game.start : START_FEN), game];
@@ -1047,11 +1134,12 @@ syncTheme();
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (reviewer.on) { reviewer.key(e); return; }
-  if (following) return;
   if (edit || asking || e.target.closest('input')) return;
   if (e.key === 'Home') { e.preventDefault(); jump(0); }
+  else if (e.key === 'End') { e.preventDefault(); lastMove(); }
   else if (e.key === 'ArrowLeft') $('undo').click();
   else if (e.key === 'ArrowRight') $('redo').click();
+  else if (following) return; // остальное — только для своей партии
   else if (['1', '2', '3'].includes(e.key) && shown?.[e.key - 1]) play(shown[e.key - 1].uci);
   else if (e.key === 'Escape' && choosing) choose(null);
   else if (e.key === 'Escape' && selected) { selected = null; draw(); }
@@ -1093,6 +1181,7 @@ function readPageEnd(result, info) {
 function beginFollowing() {
   if (following) return;
   manualState = {game, side, previous};
+  view = null;
   following = true;
   if (edit) { edit = null; selected = null; $('board').classList.remove('erasing'); showEditor(false); }
   engine.cancel();
@@ -1120,6 +1209,7 @@ function applyPosition(result, orientation, session, info) {
   externalPlacement = null;
   ++analysisEpoch; engine.cancel();
   const before = game.fen;
+  const beforeLine = game.uciMoves.join(' ');
   const nextMove = same && before !== result.fen ? game.legal().find(m => m.after === result.fen) : null;
   let advanced = false;
   if (result.start && Array.isArray(result.moves)) {
@@ -1142,7 +1232,10 @@ function applyPosition(result, orientation, session, info) {
   previous = null;
   played = advanced ? game.last : null;
   if (advanced) moveSound();
-  positionChanged(advanced ? {capture:true} : undefined);
+  // Страница шлёт позицию и без нового хода: тогда просмотр прошлых ходов не прерываем.
+  const unchanged = same && game.fen === before && game.uciMoves.join(' ') === beforeLine;
+  if (!unchanged) stopAuto();
+  positionChanged(advanced ? {capture:true} : undefined, unchanged ? view : null);
   if (advanced) celebrate();
 }
 function applyUnavailable(data) {
@@ -1150,7 +1243,7 @@ function applyUnavailable(data) {
     beginFollowing(); externalPlacement = data; setExternalSide(data.orientation);
     ++analysisEpoch; engine.cancel(); lines = null; selected = null; draw();
   } else if (following) {
-    ++analysisEpoch; engine.cancel(); following = false; externalPlacement = null; externalSession = null; pageEnd = null; pagePlaying = false; pageRating = null;
+    stopAuto(); ++analysisEpoch; engine.cancel(); following = false; view = null; externalPlacement = null; externalSession = null; pageEnd = null; pagePlaying = false; pageRating = null;
     followed = null; // со страницы ушли из партии: её разбор не предлагаем
     if (manualState) { ({game,side,previous} = manualState); manualState = null; }
     setExternalSide(side); selected = null; played = null; think(); draw();

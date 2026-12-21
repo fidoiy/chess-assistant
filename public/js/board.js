@@ -49,6 +49,7 @@ export class Board {
    * on.lift(sq)       -> фигуру подняли с клетки (null — из палитры)
    * on.tap(sq)        -> нажатие на клетку
    * on.drop(from, to, code) -> to === null, если фигуру вынесли за доску
+   * on.sketch()       -> можно ли рисовать стрелки правой кнопкой мыши
    */
   constructor(root, on) {
     this.root = root;
@@ -60,7 +61,7 @@ export class Board {
     root.innerHTML = '<div class="squares" role="group" aria-label="Board squares, use arrow keys to move"></div><div class="pieces"></div>';
     [this.grid, this.layer] = root.children;
     // Снизу вверх: линия шаха и подсветка клеток, фигуры, линии подсказок, номера.
-    [this.tiles, this.threat, this.lines, this.svg] = ['tiles', 'threat', 'lines', 'arrows'].map((name) => {
+    [this.tiles, this.threat, this.lines, this.svg, this.sketch] = ['tiles', 'threat', 'lines', 'arrows', 'sketch'].map((name) => {
       const svg = document.createElementNS(SVG, 'svg');
       svg.setAttribute('viewBox', '0 0 8 8');
       svg.setAttribute('class', name);
@@ -69,6 +70,7 @@ export class Board {
     });
     this.layer.before(this.threat, this.tiles);
     this.hints = [];
+    this.sketches = []; // нарисовано игроком: 'e2e4' — стрелка, 'e4e4' — клетка
     this.fx = document.createElement('div');
     this.fx.className = 'fx';
     this.mark = document.createElement('div');
@@ -77,13 +79,15 @@ export class Board {
     this.mate = document.createElement('div');
     this.mate.className = 'mate';
     this.mate.setAttribute('aria-hidden', 'true');
-    root.append(this.lines, this.svg, this.mate, this.mark, this.fx);
+    root.append(this.lines, this.sketch, this.svg, this.mate, this.mark, this.fx);
     this.buildSquares();
 
     this.grid.addEventListener('pointerdown', (e) => {
       const sq = e.target.closest('.sq')?.dataset.sq;
+      if (sq && e.button === 2 && e.pointerType === 'mouse' && this.on.sketch?.()) { this.startSketch(e, sq); return; }
       if (!sq || e.button !== 0) return;
       e.preventDefault();
+      this.clearSketch();
       this.startDrag(e, this.on.grab(sq) ? this.pieces[sq] : null, sq);
     });
     // detail === 0: «клик» с клавиатуры; указатель обрабатывается выше
@@ -156,6 +160,10 @@ export class Board {
     if (flipped) { this.side = side; this.buildSquares(); }
     const before = this.pieces;
     this.pieces = { ...pieces };
+    // Нарисованное относится к одной позиции
+    const squares = new Set([...Object.keys(before), ...Object.keys(pieces)]);
+    if ([...squares].some((sq) => before[sq] !== pieces[sq])) this.clearSketch();
+    else if (flipped) this.drawSketch();
 
     for (const [sq, el] of Object.entries(this.squares)) {
       const [x, y] = this.xy(sq);
@@ -220,7 +228,7 @@ export class Board {
       }).onfinish = () => { el.style.zIndex = ''; };
     }
     const late = { duration: 150, delay: queue.length * step + 130, fill: 'backwards' };
-    for (const el of [this.tiles, this.threat, this.lines, this.svg, this.mark, ...this.grid.querySelectorAll('span')]) el.animate([{ opacity: 0 }, {}], late);
+    for (const el of [this.tiles, this.threat, this.lines, this.svg, this.sketch, this.mark, ...this.grid.querySelectorAll('span')]) el.animate([{ opacity: 0 }, {}], late);
   }
 
   /**
@@ -560,6 +568,71 @@ export class Board {
     addEventListener('pointercancel', end);
   }
 
+  /** Правая кнопка: протянули — стрелка, нажали — клетка; то же самое ещё раз — стирает. На партию не влияет. */
+  startSketch(e, from) {
+    if (this.dragging) return;
+    this.dragging = true;
+    const id = e.pointerId;
+    let to = from;
+    const move = (ev) => {
+      if (ev.pointerId !== id) return;
+      const sq = this.squareFromPoint(ev.clientX, ev.clientY);
+      if (sq === to) return;
+      to = sq;
+      this.drawSketch(to && to !== from ? from + to : null);
+    };
+    // Кнопку могли отпустить за доской: меню браузера не нужно и там.
+    const menu = (ev) => ev.preventDefault();
+    const end = (ev) => {
+      if (ev.pointerId !== id) return;
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', end);
+      removeEventListener('pointercancel', end);
+      setTimeout(() => removeEventListener('contextmenu', menu, true), 50);
+      this.dragging = false;
+      if (to && ev.type === 'pointerup') {
+        const path = from + to;
+        this.sketches = this.sketches.includes(path) ? this.sketches.filter((p) => p !== path) : [...this.sketches, path];
+      }
+      this.drawSketch();
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
+    addEventListener('contextmenu', menu, true);
+  }
+
+  clearSketch() { if (this.sketches.length) { this.sketches = []; this.drawSketch(); } }
+
+  /** draft — стрелка, которую ещё тянут. */
+  drawSketch(draft) {
+    const paths = draft && !this.sketches.includes(draft) ? [...this.sketches, draft] : this.sketches;
+    const from = new Set();
+    const marks = paths.map((path) => {
+      const [a, b] = [path.slice(0, 2), path.slice(2)].map((sq) => this.xy(sq).map((v) => v + 0.5));
+      if (a[0] === b[0] && a[1] === b[1]) return `<rect x="${a[0] - 0.5}" y="${a[1] - 0.5}" width="1" height="1"/>`;
+      from.add(path.slice(0, 2));
+      const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+      const go = ([x, y], [ux, uy], far, side = 0) => [x + ux * far - uy * side, y + uy * far + ux * side];
+      let way = [dx, dy].map((v) => v / Math.hypot(dx, dy));
+      let line = `M${a}`;
+      if (Math.abs(dx * dy) === 2) { // конь: буквой «Г», угол скруглён
+        const long = Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
+        way = long[0] ? [0, Math.sign(dy)] : [Math.sign(dx), 0];
+        const turn = go(a, long, 2);
+        line += `L${go(turn, long, -0.16)}Q${turn} ${go(turn, way, 0.16)}`;
+      }
+      const neck = go(b, way, -0.36); // здесь линия переходит в наконечник
+      return `<g data-path="${path}"><path class="shaft" d="${line}L${neck}"/><path class="head" d="M${b}L${go(neck, way, 0, 0.22)}L${go(neck, way, 0, -0.22)}Z"/></g>`;
+    });
+    // Стрелка выходит из-за фигуры: та же фигура ещё раз поверх линии (размер — как у .piece)
+    const pieces = [...from].filter((sq) => this.pieces[sq]).map((sq) => {
+      const [x, y] = this.xy(sq);
+      return `<image href="pieces/${this.pieces[sq]}.svg" x="${x - 0.01}" y="${y - 0.01}" width="1.02" height="1.02"/>`;
+    });
+    this.sketch.innerHTML = [...marks, ...pieces].join('');
+  }
+
   /**
    * Подсказки: пунктир по траектории хода и номер на клетке назначения. Все ходы
    * одинаковы по размеру, различаются цветом и номером. rank — место хода (0 — лучший),
@@ -653,6 +726,7 @@ export class Board {
 
   /** Выделяет один вариант (null — снять выделение). */
   highlight(i) {
+    this.sketch.classList.toggle('peek', i !== null);
     for (const svg of [this.svg, this.lines, this.tiles]) {
       svg.classList.toggle('focus', i !== null);
       for (const g of svg.children) g.classList.toggle('on', i !== null && g.classList.contains(`n${i + 1}`));

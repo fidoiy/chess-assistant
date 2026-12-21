@@ -125,13 +125,20 @@ button { cursor: pointer; }
 .sq .r { top: clamp(4px, 9%, 7px); left: clamp(4px, 9%, 7px); }
 .sq .f { bottom: clamp(4px, 9%, 7px); right: clamp(4px, 9%, 7px); }
 
-.pieces, .arrows, .lines, .tiles, .threat { position: absolute; inset: 0; pointer-events: none; }
-.arrows, .lines, .tiles, .threat { width: 100%; height: 100%; }
-/* Слои доски: 1 подсветка, 2 фигуры, 3 линии, 4 фигура в движении и предпросмотр, 5 номера, 6 осколки, 7 значок, 8 превращение */
+.pieces, .arrows, .lines, .tiles, .threat, .sketch { position: absolute; inset: 0; pointer-events: none; }
+.arrows, .lines, .tiles, .threat, .sketch { width: 100%; height: 100%; }
+/* Слои доски: 1 подсветка, 2 фигуры, 3 линии, 4 фигура в движении и предпросмотр, 5 стрелки игрока и над ними номера, 6 осколки, 7 значок, 8 превращение */
 .tiles, .threat { z-index: 1; }
 .piece { z-index: 2; }
 .lines { z-index: 3; }
-.arrows { z-index: 5; }
+.arrows, .sketch { z-index: 5; }
+/* Стрелки и клетки, которые игрок рисует правой кнопкой мыши */
+.sketch { --ink: #7c4dcc; }
+.sketch g { opacity: .6; }
+.sketch .shaft { fill: none; stroke: var(--ink); stroke-width: .17; stroke-linecap: round; }
+.sketch .head { fill: var(--ink); stroke: var(--ink); stroke-width: .05; stroke-linejoin: round; }
+.sketch.peek image { display: none; } /* предпросмотр подсказки: фигура бледная */
+.sketch rect { fill: var(--ink); opacity: .3; }
 .piece { position: absolute; top: 0; left: 0; width: 12.5%; height: 12.5%; background: center / 102% no-repeat; }
 .piece.lifted, .piece.away { opacity: .25; }
 .piece.preview { z-index: 4; animation: preview .2s var(--ease); }
@@ -196,7 +203,7 @@ button { cursor: pointer; }
 /* Панель */
 .panel { display: flex; flex-direction: column; min-width: 0; height: var(--size); min-height: 368px; grid-area: 1 / 2; margin-top: calc(var(--strip) + 8px); }
 .tag { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; color: var(--fg-64); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.level { padding: 0 8px; border-radius: 20px; background: var(--go); color: var(--on-go); font-weight: 500; } /* уровень подсказок: только в расширении */
+.level { padding: 0 8px; border-radius: 20px; background: var(--go); color: var(--on-go); font-size: 12px; font-weight: 500; } /* уровень подсказок: только в расширении */
 .alert { padding: 0 10px; border-radius: 20px; background: var(--danger); color: var(--on-danger); font-size: 14px; font-weight: 600; }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: #34c759; }
 .busy .dot { background: var(--fg-64); animation: pulse 1s infinite alternate; }
@@ -262,6 +269,20 @@ button.hint > * { transition: transform .15s var(--ease); }
 .bar button[aria-pressed="true"] { background: var(--fg); color: var(--on-fg); }
 :where(.bar, .tools .pick, .get) svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .bar--setup { margin-top: var(--space); }
+/* Перемотка — одни значки, сплошным рядом; что делает кнопка, говорит tip.js */
+.bar.bar--nav svg { display: block; width: 22px; height: 22px; stroke-width: 2; }
+#auto svg:first-child { fill: currentColor; }
+#restart.back svg { transform: scaleX(-1); } /* Restore: стрелка назад */
+#auto.on svg:first-child, #auto:not(.on) svg + svg { display: none; }
+
+/* Что делает кнопка-значок: появляется над ней при наведении (tip.js) */
+.bubble { position: fixed; z-index: 30; top: 0; left: 0; padding: 4px 8px; border-radius: 6px; background: #1b1b1b; color: #fff; font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s; }
+.bubble.on { opacity: 1; }
+.bubble::after { content: ""; position: absolute; top: 100%; left: var(--at); margin-left: -5px; border: 5px solid transparent; border-bottom-width: 0; border-top-color: #1b1b1b; }
+.bubble.below::after { top: auto; bottom: 100%; border-width: 0 5px 5px; border-color: transparent transparent #1b1b1b; }
+[data-theme="dark"] .bubble { background: #3a3a3a; }
+[data-theme="dark"] .bubble::after { border-top-color: #3a3a3a; }
+[data-theme="dark"] .bubble.below::after { border-color: transparent transparent #3a3a3a; }
 
 /* Настройки строками: название слева, значение справа */
 .list { margin-top: var(--space); }

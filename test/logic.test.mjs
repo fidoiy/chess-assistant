@@ -76,7 +76,7 @@ test('незаконченная итерация не смешивается с
 // Настоящий Stockfish, тот же файл, что и в браузере.
 function ask(fen, count) {
   return new Promise((resolve, reject) => {
-    const p = spawn(process.execPath, [new URL('../public/vendor/stockfish-18-lite-single.js', import.meta.url).pathname.replace(/^\/(\w:)/, '$1').replaceAll('%20', ' ')]);
+    const p = spawn(process.execPath, [new URL('../public/vendor/stockfish-19-lite-single.js', import.meta.url).pathname.replace(/^\/(\w:)/, '$1').replaceAll('%20', ' ')]);
     const col = new LineCollector(count);
     let buf = '';
     const t = setTimeout(() => { p.kill(); reject(new Error('timeout')); }, 30000);
@@ -196,7 +196,8 @@ test('бот: тренер называет ход сильнее и хвали�
   const { coach } = await import('../public/js/bot.js');
   const move = { san: 'g4', uci: 'g2g4', fen: START_FEN, rating: 'mistake' };
   const before = { lines: [{ uci: 'e2e4' }] };
-  assert.deepEqual(coach(move, before), { title: 'g4 is a mistake', text: 'e4 was stronger. Press Back to try again.' });
+  assert.deepEqual(coach(move, before), { title: 'g4 is a mistake', text: 'e4 was stronger. Go back a move to try again.' });
+  assert.equal(coach(move, before, false).text, 'e4 was stronger.'); // на часах ход не вернуть
   assert.equal(coach({ ...move, san: 'e4', uci: 'e2e4', rating: 'best' }, before).title, 'e4 is the best move');
   assert.equal(coach({ ...move, rating: null }, before).text, 'Checking your move…');
   assert.equal(coach(null).title, 'Make your move');

@@ -35,6 +35,7 @@
 <link rel="modulepreload" href="js/reviewer.js">
 <link rel="modulepreload" href="js/salute.js">
 <link rel="modulepreload" href="js/sound.js">
+<link rel="modulepreload" href="js/tip.js">
 <link rel="modulepreload" href="js/trail.js">
 <link rel="modulepreload" href="js/uci.js">
 <script>
@@ -44,7 +45,7 @@
 <body>
 <main class="stage">
   <header class="topbar">
-    <button class="theme" id="theme" role="switch" aria-checked="false" aria-label="Dark theme" title="Light or dark theme">
+    <button class="theme" id="theme" role="switch" aria-checked="false" aria-label="Dark theme" data-tip="Light or dark theme">
       <i></i>
       <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.5 1.5M16.9 16.9l1.5 1.5M18.4 5.6l-1.5 1.5M7.1 16.9l-1.5 1.5"/></svg>
       <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
@@ -64,7 +65,7 @@
   </section>
 
   <section class="panel" id="play">
-    <p class="tag"><b class="alert" id="alert" role="status" hidden>Check</b><span class="dot"></span><span id="tagText">Loading engine</span><span class="level" id="hintLevel" hidden></span></p>
+    <p class="tag"><b class="alert" id="alert" role="status" hidden>Check</b><span class="dot"></span><span id="tagText">Loading engine</span><span id="levelDot" aria-hidden="true" hidden>•</span><span class="level" id="hintLevel" hidden></span></p>
     <h1 id="title" aria-live="polite">White moves</h1>
     <p class="note" id="note" role="status" hidden></p>
     <div class="clocks" id="clocks" role="timer" aria-label="Clocks" hidden><div class="clock" id="clockBot"><img alt=""><span>Bot</span><b>0:00</b></div><div class="clock" id="clockYou"><img alt=""><span>You</span><b>0:00</b></div></div>
@@ -95,11 +96,13 @@
       </div>
     </div>
 
-    <div class="bar bar--nav">
-      <button id="start" title="Home key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6v12M17 6l-6 6 6 6"/></svg><span>Start</span></button>
-      <button id="undo" title="Left arrow key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg><span>Back</span></button>
-      <button id="redo" title="Right arrow key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg><span>Forward</span></button>
-      <button id="restart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.5 12a6.5 6.5 0 1 1-2-4.7M17 4v3.800h-3.800"/></svg><span id="restartText">Restart</span></button>
+    <div class="bar bar--nav" role="group" aria-label="Moves">
+      <button id="start" data-tip="First move" aria-keyshortcuts="Home" aria-label="First move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6v12M17 6l-6 6 6 6"/></svg></button>
+      <button id="undo" data-tip="Previous move" aria-keyshortcuts="ArrowLeft" aria-label="Previous move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg></button>
+      <button id="auto" data-tip="Play / Pause" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6v12l9-6Z"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5v11M15 6.5v11"/></svg></button>
+      <button id="redo" data-tip="Next move" aria-keyshortcuts="ArrowRight" aria-label="Next move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></button>
+      <button id="end" data-tip="Last move" aria-keyshortcuts="End" aria-label="Last move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 6v12M7 6l6 6-6 6"/></svg></button>
+      <button id="restart" data-tip="Restart" aria-label="Restart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.5 12a6.5 6.5 0 1 1-2-4.7M17 4v3.8h-3.8"/></svg></button>
     </div>
 
     <ol class="moves" id="moves" aria-label="Game moves"></ol>
@@ -196,8 +199,8 @@
         <p id="coachText"></p>
       </div>
       <div class="bar bar--steps">
-        <button id="reviewBack" title="Left arrow key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg><span>Back</span></button>
-        <button class="main" id="reviewNext" title="Right arrow key"><span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></button>
+        <button id="reviewBack" title="Left arrow key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg><span>Previous move</span></button>
+        <button class="main" id="reviewNext" title="Right arrow key"><span>Next move</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></button>
       </div>
     </div>
 

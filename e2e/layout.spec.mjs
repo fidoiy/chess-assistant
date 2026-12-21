@@ -74,8 +74,8 @@ test('на компьютере пустое место подписано, с �
 test('значок с подписью стоит по середине кнопки: пустые поля рисунка срезаны', async ({ page }) => {
   await open(page);
   await settled(page);
-  // У стрелки «‹» нарисована только середина квадрата 24×24: поле слева срезано
-  expect(Number((await page.locator('#undo svg').getAttribute('viewBox')).split(' ')[0])).toBeGreaterThan(4);
+  // У значка доски нарисована только середина квадрата 24×24: поле слева срезано
+  expect(Number((await page.locator('#edit svg').getAttribute('viewBox')).split(' ')[0])).toBeGreaterThan(4);
   const off = await page.evaluate(() => [...document.querySelectorAll('.bar button, .pill')].filter((b) => b.checkVisibility() && b.querySelector(':scope > svg') && b.querySelector(':scope > span')).map((b) => {
     const r = b.getBoundingClientRect();
     const [first, last] = [b.firstElementChild.getBoundingClientRect(), b.lastElementChild.getBoundingClientRect()];

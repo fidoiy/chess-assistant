@@ -133,3 +133,81 @@ test('единственный ход долго не обдумывают', asy
   await expect(page.locator('#tagText')).toHaveText(/^Depth \d+$/, { timeout: 4000 });
   await expect(hints(page)).toHaveCount(1);
 });
+
+test('правая кнопка рисует стрелки и клетки, на партию это не влияет', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'нужна мышь');
+  await open(page, { moves: ['e2e4', 'e7e5'] });
+  await settled(page);
+  const at = async (sq) => { const b = await square(page, sq).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const draw = async (from, to) => {
+    await page.mouse.move(...await at(from));
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.move(...await at(to), { steps: 4 });
+    await page.mouse.up({ button: 'right' });
+  };
+  const arrows = page.locator('.sketch g');
+  await draw('g1', 'f3');
+  await draw('d1', 'h5');
+  await draw('f7', 'f7');
+  await expect(arrows).toHaveCount(2);
+  await expect(page.locator('.sketch rect')).toHaveCount(1);
+  // Конь — буквой «Г»: у линии есть скруглённый угол; стрелка выходит из-за фигуры
+  await expect(page.locator('.sketch g[data-path="g1f3"] .shaft')).toHaveAttribute('d', /Q/);
+  await expect(page.locator('.sketch g[data-path="d1h5"] .shaft')).not.toHaveAttribute('d', /Q/);
+  await expect(page.locator('.sketch image')).toHaveCount(2);
+  await expect(page.locator('#moves button')).toHaveCount(2);
+  await draw('d1', 'h5'); // та же стрелка ещё раз — стирает
+  await expect(arrows).toHaveCount(1);
+  await page.mouse.click(...await at('e6')); // левая кнопка убирает всё
+  await expect(page.locator('.sketch > *')).toHaveCount(0);
+  await draw('a2', 'a4');
+  await page.locator('#undo').click(); // и другая позиция тоже
+  await expect(arrows).toHaveCount(0);
+});
+
+test('▶ проигрывает партию с начала, любое нажатие останавливает; последний ход — одной кнопкой', async ({ page }) => {
+  await open(page, { moves: ['e2e4', 'e7e5', 'g1f3', 'b8c6'] });
+  const current = page.locator('#moves [aria-current]');
+  const auto = page.locator('#auto');
+  await auto.click();
+  await expect(auto).toHaveAttribute('aria-label', 'Pause');
+  await expect(current).toHaveCount(0);
+  await expect(current).toHaveText('Nc6');
+  await expect(auto).toHaveAttribute('aria-label', 'Play');
+  await expect(page.locator('#end')).toBeDisabled();
+  await auto.click();
+  await page.locator('#redo').click();
+  await expect(auto).toHaveAttribute('aria-label', 'Play');
+  await page.waitForTimeout(1200);
+  await expect(current).toHaveText('e4');
+  await page.locator('#end').click();
+  await expect(current).toHaveText('Nc6');
+});
+
+test('клавиши останавливают показ, даже когда фокус на ▶', async ({ page }) => {
+  await open(page, { moves: ['e2e4', 'e7e5', 'g1f3', 'b8c6'] });
+  const current = page.locator('#moves [aria-current]');
+  await page.locator('#auto').focus();
+  await page.keyboard.press('Enter');
+  await expect(current).toHaveText('e5');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#auto')).toHaveAttribute('aria-label', 'Play');
+  const at = await current.textContent();
+  await page.waitForTimeout(1200);
+  await expect(current).toHaveText(at);
+});
+
+test('над кнопкой-значком написано, что она делает', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'нужна мышь');
+  await open(page, { moves: ['e2e4', 'e7e5'] });
+  const tip = page.locator('.bubble');
+  for (const [id, text] of [['start', 'First move'], ['undo', 'Previous move'], ['auto', 'Play / Pause'], ['restart', 'Restart']]) {
+    await page.locator(`#${id}`).hover();
+    await expect(tip).toHaveClass(/\bon\b/);
+    await expect(tip).toHaveText(text);
+  }
+  await page.locator('#restart').click(); // действие сменилось под курсором
+  await expect(tip).toHaveText('Restore');
+  await page.mouse.move(5, 5);
+  await expect(tip).not.toHaveClass(/\bon\b/);
+});

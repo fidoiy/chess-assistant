@@ -23,14 +23,14 @@ const PRAISE = {
   forced: 'It was the only legal move.',
 };
 
-/** Что сказать о сделанном ходе. before — анализ позиции до него: { lines: [{ uci }] }. */
-export function coach(move, before) {
+/** Что сказать о сделанном ходе. before — анализ позиции до него: { lines: [{ uci }] }; retry — ход можно вернуть. */
+export function coach(move, before, retry = true) {
   if (!move) return { title: 'Make your move', text: 'After each move you will see how good it was.' };
   if (!move.rating) return { title: move.san, text: 'Checking your move…' };
   const uci = before?.lines[0]?.uci;
   const best = uci && uci !== move.uci ? lineToSan(move.fen, [uci], 1)[0]?.san : null;
   const title = `${move.san} ${VERDICT[move.rating]}`;
-  if (FAULTS.includes(move.rating)) return { title, text: `${best ? `${best} was stronger. ` : ''}Press Back to try again.` };
+  if (FAULTS.includes(move.rating)) return { title, text: [best && `${best} was stronger.`, retry && 'Go back a move to try again.'].filter(Boolean).join(' ') };
   return { title, text: PRAISE[move.rating] || (best ? `${best} was a little better.` : '') };
 }
 
