@@ -18,6 +18,12 @@ export class LineCollector {
     this.best = null;
   }
 
+  /** Все нужные ходы на глубине depth; null — движок её пропустил или не досчитал. */
+  at(depth) {
+    const row = this.byDepth.get(depth)?.filter(Boolean) || [];
+    return row.length === this.wanted && new Set(row.map((i) => i.pv[0])).size === this.wanted ? row : null;
+  }
+
   add(info) {
     if (info.rank > this.wanted) return false;
     const row = this.byDepth.get(info.depth) || [];
