@@ -10,7 +10,7 @@ import { quickRating, ratingIcon, RATINGS, rateMove } from './rating.js';
 import { LIMIT, Reviewer } from './reviewer.js';
 import { buildFen, castlingPossible, checkFen, cleanCastling, parseBoard, START_FEN } from './position.js';
 import { humanMove, newForm, newStyle, PLAYERS, thinkTime } from './human.js';
-import { hintBand, pickHints } from './level.js';
+import { hintBand, hintGame, pickHints } from './level.js';
 import { lament, salute, stopSalute } from './salute.js';
 import { playSound, soundOf } from './sound.js';
 import './tip.js';
@@ -88,6 +88,7 @@ let previous = null; // партия до нажатия «Restart»
 let view = null;     // номер прошлой позиции, которую смотрят во время игры; сама партия стоит на game.cursor
 let failed = false;  // движок не ответил: сообщение с Try again остаётся до нового анализа
 let shown = null;    // подсказки, которые уже появились на экране
+let hinting = store.get('hintGame'); // партия со страницы и её зерно: от него зависит выбор подсказок под уровень
 const cache = new Map();
 const evals = new Map(); // анализ каждой встреченной позиции: по нему оцениваются сделанные ходы
 let played = null;       // только что сделанный ход: его оценка появляется с подписью
@@ -795,7 +796,7 @@ function drawHints(quiet = false) {
   const box = $('hints');
   const level = band();
   // Под уровень — три хода, которые сыграл бы игрок этого уровня; иначе — три лучших хода движка.
-  const visible = !canHint() || !lines ? null : level ? pickHints(lines, game.turn, level, `${game.fen}|${level}`) : lines.slice(0, HINTS);
+  const visible = !canHint() || !lines ? null : level ? pickHints(lines, game.turn, level, `${hinting?.seed}|${game.fen}|${level}`) : lines.slice(0, HINTS);
   // Уточнились только оценки — ходы не появляются заново.
   const same = (a, b) => a === b || (!!a && !!b && a.length === b.length && a.every((l, i) => l.uci === b[i].uci));
   const changed = !same(visible, shown);
@@ -1239,6 +1240,9 @@ function applyPosition(result, orientation, session, info) {
   setExternalSide(orientation);
   rememberGame(result, session);
   readPageEnd(result, info);
+  // На доске анализа ветки меняются постоянно: новой партией они не считаются.
+  const record = result.line || (result.start ? result.moves : null);
+  if (info?.game && record) store.set('hintGame', hinting = hintGame(hinting, record));
   const ratings = info?.ratings;
   pageRating = ratings?.opponent || ratings?.mine || null;
   previous = null;

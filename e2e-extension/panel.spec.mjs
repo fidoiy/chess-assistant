@@ -322,7 +322,7 @@ const redraw = (tab, moves) => tab.evaluate((html) => {
 }, liveBoard(moves));
 const MATE = [['f2f3', 'f3'], ['e7e5', 'e5'], ['g2g4', 'g4'], ['d8h4', 'Qh4#']];
 
-// Подсказки под уровень: соперник +100…250, без его рейтинга — свой +100…250, без рейтингов — в полную силу.
+// Подсказки под уровень: рейтинг соперника + 50 с округлением, без него — свой, без рейтингов — в полную силу.
 test('уровень подсказок по рейтингу на странице', async ({ context, page }) => {
   const players = '<div class="board-layout-top"><span class="user-tagline-rating">(1200)</span></div>'
     + '<div class="board-layout-bottom"><span class="user-tagline-rating">(1000)</span></div>';
@@ -330,7 +330,7 @@ test('уровень подсказок по рейтингу на страни�
   const tab = await context.newPage();
   await tab.goto('https://www.chess.com/game/live/1');
   await tab.bringToFront();
-  await expect(page.locator('#hintLevel')).toHaveText('Hints 1300–1450');
+  await expect(page.locator('#hintLevel')).toHaveText('Hints 1250–1300');
   for (const width of [280, 360]) { // подпись уровня помещается в узкой панели
     await page.setViewportSize({ width, height: 860 });
     expect(await page.locator('#hintLevel').evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().right <= innerWidth), `ширина ${width}`).toBe(true);
@@ -341,7 +341,7 @@ test('уровень подсказок по рейтингу на страни�
   expect(count).toBeGreaterThanOrEqual(1);
   expect(count).toBeLessThanOrEqual(3);
   await tab.evaluate(() => document.querySelector('.board-layout-top').remove()); // рейтинга соперника нет — по своему
-  await expect(page.locator('#hintLevel')).toHaveText('Hints 1100–1250');
+  await expect(page.locator('#hintLevel')).toHaveText('Hints 1050–1100');
   await tab.evaluate(() => document.querySelector('.board-layout-bottom').remove()); // рейтингов нет — в полную силу
   await expect(page.locator('#hintLevel')).toBeHidden();
   await expect(page.locator('#tagText')).toHaveText(/^Depth \d+$/);
@@ -735,6 +735,34 @@ test('разбор своей партии берёт и отменённые х
   await expect(page.locator('#reviewMoves button')).toHaveCount(2);
 });
 
+test('подсказки под уровень: в партии одни и те же, в новой — другой выбор', async ({ context, page }) => {
+  const players = '<div class="board-layout-top"><span class="user-tagline-rating">(343)</span></div>';
+  const game = [['e2e4', 'e4'], ['e7e5', 'e5'], ['g1f3', 'Nf3'], ['b8c6', 'Nc6']];
+  await context.route('https://www.chess.com/**', (r) => r.fulfill({ contentType: 'text/html', body: liveBoard(game) + players }));
+  const tab = await context.newPage();
+  await tab.goto('https://www.chess.com/game/live/1');
+  await tab.bringToFront();
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.hintGame || '{}'));
+  const moves = () => page.locator('button.hint .hint__san').allTextContents();
+  await expect(page.locator('#hintLevel')).toHaveText('Hints 400–500');
+  await expect(hints(page)).not.toHaveCount(0);
+  const { seed } = await saved();
+  expect(seed).toBeTruthy();
+  const before = await moves();
+  await redraw(tab, [...game, ['f1c4', 'Bc4'], ['g8f6', 'Nf6']]);
+  await expect.poll(async () => (await saved()).moves.length).toBe(6);
+  expect((await saved()).seed).toBe(seed);
+  await redraw(tab, game);
+  await expect.poll(async () => (await saved()).moves.length).toBe(4);
+  await expect.poll(moves).toEqual(before); // та же позиция той же партии
+  await page.reload(); // панель закрыли и открыли
+  await tab.bringToFront();
+  await expect(page.locator('#hintLevel')).toHaveText('Hints 400–500');
+  expect((await saved()).seed).toBe(seed);
+  await redraw(tab, [['d2d4', 'd4'], ['d7d5', 'd5']]);
+  await expect.poll(async () => (await saved()).seed).not.toBe(seed);
+});
+
 test('во время партии на странице прошлые ходы можно посмотреть, новый ход возвращает к игре', async ({ context, page }) => {
   await context.route('https://www.chess.com/**', (r) => r.fulfill({ contentType: 'text/html', body: liveBoard(MATE.slice(0, 2)) }));
   const tab = await context.newPage();
@@ -758,7 +786,7 @@ test('во время партии на странице прошлые ходы
   await page.locator('#redo').click();
   await page.locator('#redo').click();
   await expect(current).toHaveText('e5');
-  await expect(page.locator('#hintLevel')).toHaveText('Hints 1300–1450');
+  await expect(page.locator('#hintLevel')).toHaveText('Hints 1250–1300');
   await expect(page.locator('#levelDot')).toBeVisible();
   await expect(hints(page)).not.toHaveCount(0);
   await page.locator('#start').click();
