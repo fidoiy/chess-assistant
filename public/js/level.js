@@ -1,14 +1,31 @@
-// Подсказки под уровень: не лучшие ходы движка, а ходы, которые сыграл бы игрок на 100–250 Elo сильнее соперника.
+// Подсказки под уровень: не лучшие ходы движка, а ходы, которые сыграл бы игрок чуть сильнее соперника.
 import { whiteShare } from './uci.js';
 
-/** Уровень подсказок по рейтингу соперника (или своему, если его нет): [от, до]; null — рейтинга нет. */
-export const hintBand = (rating) => (rating > 0 ? [rating + 100, rating + 250] : null);
+/** Уровень подсказок по рейтингу соперника (или своему, если его нет): от — рейтинг + 50, где конец 01–75 становится 50, а 76–99 — следующей сотней; до — следующая за ним сотня: 343 → [400, 500], 1260 → [1350, 1400]; null — рейтинга нет. */
+export const hintBand = (rating) => {
+  if (!(rating > 0)) return null;
+  const sum = rating + 50;
+  const rest = sum % 100;
+  const lo = sum - rest + (rest === 0 ? 0 : rest <= 75 ? 50 : 100);
+  return [lo, (Math.floor(lo / 100) + 1) * 100];
+};
 
 /**
  * Какую потерю шансов (доля от 0 до 1) игрок такого Elo обычно ещё допускает хорошим ходом:
  * около 12 % на 600, 5 % на 1400, 2 % на 2200. Ходы хуже этого — уже ошибки, их не подсказываем.
  */
 const maxLoss = (elo) => 0.24 * Math.exp(-elo / 850);
+
+/**
+ * Партия, к которой привязаны подсказки, { seed, moves }: в одной партии они не меняются, в другой та же позиция даёт
+ * свой набор. saved — прошлая партия, moves — ходы сейчас. Продолжение и возврат хода (до двух полуходов) — та же партия.
+ */
+export function hintGame(saved, moves, roll = Math.random) {
+  const known = saved?.moves;
+  const same = typeof saved?.seed === 'string' && Array.isArray(known) && known.length - moves.length <= 2
+    && moves.slice(0, known.length).every((m, i) => m === known[i]);
+  return { seed: same ? saved.seed : roll().toString(36).slice(2), moves };
+}
 
 /** Случайность с зерном: одна позиция — одни и те же подсказки при каждой перерисовке. */
 function random(seed) {
