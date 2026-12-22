@@ -9,6 +9,7 @@ import { drawMoveList, sanHtml } from './movelist.js';
 import { quickRating, ratingIcon, RATINGS, rateMove } from './rating.js';
 import { LIMIT, Reviewer } from './reviewer.js';
 import { buildFen, castlingPossible, checkFen, cleanCastling, parseBoard, START_FEN } from './position.js';
+import { humanMove, newForm, newStyle, PLAYERS, thinkTime } from './human.js';
 import { hintBand, pickHints } from './level.js';
 import { lament, salute, stopSalute } from './salute.js';
 import { playSound, soundOf } from './sound.js';
@@ -70,8 +71,9 @@ function timer(control, saved = null) {
   return { control: on ? control : null, clock: on ? new Clock(control, saved) : null, clockDone: on && !!saved?.done, lowWarned: false };
 }
 /** Разговор с ботом в одной партии: end — итог без мата (сдача, ничья), said — реплика, scores — оценки бота,
-    asked и offered — на каком полуходе о ничьей просил игрок и предлагал бот. */
-function freshTalk() { return { end: null, said: null, pondering: false, scores: [], asked: null, offered: -Infinity }; }
+    asked и offered — на каком полуходе о ничьей просил игрок и предлагал бот, form — как боту сегодня играется,
+    style — его характер в этой партии. */
+function freshTalk() { return { end: null, said: null, pondering: false, scores: [], asked: null, offered: -Infinity, form: newForm(), style: newStyle() }; }
 const botTaste = (s) => ({ learn: s?.learn !== false, level: Object.hasOwn(LEVELS, s?.level) ? s.level : 'easy' });
 
 let game = loadGame();
@@ -483,10 +485,15 @@ function stopBot() {
 function moveBot() {
   const epoch = analysisEpoch;
   const began = performance.now();
-  engine.analyze({
-    fen: game.start, moves: game.uciMoves, count: 1, movetime: 1000, ...LEVELS[bot.level],
-    onProgress() {},
-    onDone: ([best], uci) => setTimeout(() => {
+  const { count, depth, sight } = PLAYERS[bot.level];
+  const { fen, last, cursor: ply } = game;
+  const answer = (deep, all) => {
+    const [best] = deep;
+    const left = bot.clock ? bot.clock.remaining(game.turn, performance.now()) : null;
+    const { level, form, style, scores } = bot;
+    const uci = humanMove({ fen, deep, seen: all.at(sight), level, form, style, last, own: game.moves[ply - 2], ply, scores, left });
+    const pause = thinkTime({ deep, last, ply, left });
+    setTimeout(() => {
       if (epoch !== analysisEpoch || !canAnalyze() || !botTurn()) return;
       const score = best.type === 'mate' ? Math.sign(best.value) * 10_000 : best.value;
       bot.scores.push(score);
@@ -500,7 +507,12 @@ function moveBot() {
       bot.said = { title: 'Bot offers a draw', text: 'Accept it, or just make your move to play on.' };
       choosing = 'drawAsk';
       drawBot();
-    }, Math.max(0, 500 - (performance.now() - began))), // мгновенный ответ сбивает с толку
+    }, Math.max(0, pause - (performance.now() - began))); // мгновенный ответ сбивает с толку
+  };
+  engine.analyze({
+    fen: game.start, moves: game.uciMoves, count: Math.min(count, game.legalCount), depth, movetime: 1000,
+    onProgress() {},
+    onDone: (deep, all) => { if (epoch === analysisEpoch && botTurn()) answer(deep, all); },
   });
 }
 

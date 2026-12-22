@@ -3,14 +3,13 @@ import { lineToSan } from './game.js';
 import { VERDICT } from './review.js';
 
 /**
- * skill — сила Stockfish (0–20), depth — на сколько полуходов он смотрит вперёд.
- * resign — при какой своей оценке бот сдаётся: примерно без ферзя и ладьи. Medium считает мельче и ту же потерю
- * видит мягче. На Easy не сдаётся: там учатся ставить мат.
+ * resign — при какой своей оценке бот сдаётся: примерно без ферзя и ладьи. На Easy не сдаётся: там учатся ставить мат.
+ * Как бот выбирает ходы — в human.js.
  */
 export const LEVELS = {
-  easy: { skill: 0, depth: 1 },
-  medium: { skill: 4, depth: 6, resign: -650 },
-  hard: { skill: 12, depth: 12, resign: -750 },
+  easy: {},
+  medium: { resign: -750 },
+  hard: { resign: -750 },
 };
 
 const FAULTS = ['inaccuracy', 'mistake', 'miss', 'missedWin', 'blunder'];

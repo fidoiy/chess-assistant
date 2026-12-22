@@ -216,7 +216,7 @@ test('бот: когда соглашается на ничью, предлаг�
   assert.equal(botWish({ scores: lost, level: 'easy', plies: 40 }), null);
   assert.equal(botWish({ scores: [-697, -605, -593], level: 'medium', plies: 40 }), null);
   assert.equal(botWish({ scores: [-690, -700, -690], level: 'hard', plies: 40 }), null); // без ферзя ещё играет
-  assert.equal(botWish({ scores: [-745, -684, -729], level: 'medium', plies: 40 }), 'resign'); // без ферзя и ладьи
+  assert.equal(botWish({ scores: [-745, -684, -729], level: 'medium', plies: 40 }), null); // без ферзя ещё играет
   const flat = [0, 10, -10, 5, 0, 0];
   assert.equal(botWish({ scores: flat, level: 'easy', plies: 60 }), 'draw');
   assert.equal(botWish({ scores: flat, level: 'easy', plies: 30 }), null);

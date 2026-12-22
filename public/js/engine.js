@@ -16,7 +16,6 @@ export class Engine {
     this.ready = false;
     this.job = null;
     this.next = null;
-    this.skill = 20;
     this.worker = new Worker(URL_);
     this.worker.onmessage = (e) => this.read(String(e.data));
     this.worker.onerror = (e) => { e.preventDefault?.(); this.fail(); };
@@ -34,7 +33,7 @@ export class Engine {
 
   send(cmd) { this.worker.postMessage(cmd); }
 
-  /** job: { fen, moves, count, movetime, nodes?, depth?, skill?, fresh?, onProgress(depth, lines), onDone(lines, move) }; move — ход с учётом силы skill */
+  /** job: { fen, moves, count, movetime, nodes?, depth?, fresh?, onProgress(depth, lines), onDone(lines, all) }; all — LineCollector со всеми глубинами */
   analyze(job) {
     if (!this.worker) this.boot();
     this.next = job;
@@ -53,8 +52,6 @@ export class Engine {
     this.next = null;
     job.lines = new LineCollector(job.count);
     if (job.fresh) this.send('ucinewgame'); // забыть прошлые позиции
-    const skill = job.skill ?? 20; // 20 — полная сила
-    if (skill !== this.skill) this.send(`setoption name Skill Level value ${this.skill = skill}`);
     this.send(`setoption name MultiPV value ${job.count}`);
     this.send(`position fen ${job.fen}${job.moves.length ? ` moves ${job.moves.join(' ')}` : ''}`);
     this.send(`go movetime ${job.movetime}${job.nodes ? ` nodes ${job.nodes}` : ''}${job.depth ? ` depth ${job.depth}` : ''}`); // что наступит раньше
@@ -80,7 +77,7 @@ export class Engine {
       this.job = null;
       if (this.next) this.run();
       else if (!job.cancelled) {
-        if (job.lines.best) job.onDone(job.lines.best, line.split(' ')[1]);
+        if (job.lines.best) job.onDone(job.lines.best, job.lines);
         else this.fail();
       }
     }
